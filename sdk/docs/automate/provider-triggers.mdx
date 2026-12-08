@@ -1,0 +1,424 @@
+---
+title: "GitHub, Sentry, and Microsoft triggers"
+description: "Ready-made triggers that run a skill when a pull request opens, a GitHub webhook event arrives, an error is reported, or an email arrives in Outlook."
+---
+
+AgentJam includes ready-made [triggers](/automate/triggers) for GitHub, Sentry, and Microsoft 365. Most triggers poll using the token from the schedule's own [connection](/accounts/oauth), so a schedule only sees what its human can see. GitHub's [event triggers](#github-event-triggers) and Sentry's [webhook triggers](#sentry-webhook-triggers) run on webhooks instead. For Slack and Discord, see [Build a Slack agent](/guides/slack-agent) and [Build a Discord bot](/guides/discord-bot). For Datadog, Grafana, and PagerDuty, see [Datadog, Grafana, and PagerDuty triggers](/automate/alert-triggers).
+
+## Available triggers
+
+| Trigger                                                        | Config                                                               | Event data                    |
+| -------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------- |
+| `pull_request_opened`                                          | `repository`, `includeDrafts`, `includeForks`, `pollIntervalMinutes` | `GitHubPullRequestData`       |
+| `pull_request_merged`                                          | `repository`, `branch`, `pollIntervalMinutes`                        | `GitHubMergedPullRequestData` |
+| `issue_assigned`                                               | `repository`, `assignee`, `label`, `pollIntervalMinutes`             | `GitHubIssueAssignedData`     |
+| `issue_comment`, `push`, and the other [GitHub event triggers](#github-event-triggers) | `repository`, `actions`                         | `GitHubEventData`             |
+| `error_reported`                                               | `organization`, `project`, `region`, `pollIntervalMinutes`           | `SentryErrorData`             |
+| `issue`, `error`, `comment`, `event_alert`, `metric_alert`     | `organization`, `project`, `region`, `actions`                       | `SentryEventData`             |
+| `email_received`                                               | `folder`, `pollIntervalMinutes`                                      | `MicrosoftEmailData`          |
+| `calendar_event_created`                                       | `pollIntervalMinutes`                                                | `MicrosoftCalendarEventData`  |
+| `file_changed`                                                 | `pollIntervalMinutes`                                                | `MicrosoftFileData`           |
+
+Only `repository`, `organization`, and `error_reported`'s `project` are required, plus `account` for the `installation_target` event trigger. Requesters fill in the config when they [schedule the trigger](/automate/triggers#schedule-a-trigger).
+
+## Add triggers to a skill
+
+`githubTriggers()`, `sentryTriggers()`, and `microsoftTriggers()` take the skill's [connection](/accounts/oauth#supported-platforms) and return the triggers, and the skill picks the ones it offers. The task handler reads the event's data:
+
+<CodeGroup>
+
+```ts TypeScript
+import { create } from "@agentjam/sdk";
+import type { GitHubPullRequestData } from "@agentjam/sdk/github";
+import { githubAppConnection, githubTriggers } from "@agentjam/sdk/github";
+
+const github = githubAppConnection({ slug: "acme-reviewer" });
+const triggers = githubTriggers(github);
+
+const reviewer = await create({
+  name: "reviewer",
+  skills: [
+    {
+      name: "review",
+      description: "Reviews each pull request opened in a repository",
+      connections: [github],
+      triggers: { pull_request_opened: triggers.pull_request_opened },
+    },
+  ],
+});
+
+const agent = await reviewer.connect({
+  onTask: async (task) => {
+    const { repository, number, headSha } = task.event?.data as GitHubPullRequestData;
+    const token = await task.credentials(github);
+
+    return review(repository, number, headSha, token);
+  },
+});
+```
+
+```python Python
+from agentjam import Skill, create
+from agentjam.github import GitHubPullRequestData, github_app_connection, github_triggers
+
+github = github_app_connection(slug="acme-reviewer")
+triggers = github_triggers(github)
+
+reviewer = await create(
+    "reviewer",
+    skills=[
+        Skill(
+            name="review",
+            description="Reviews each pull request opened in a repository",
+            connections=[github],
+            triggers={"pull_request_opened": triggers["pull_request_opened"]},
+        )
+    ],
+)
+
+
+async def review_pull_request(task: IncomingTask, agent: Agent) -> str:
+    pull: GitHubPullRequestData = task.event.data
+    token = await task.credentials(github)
+
+    return await review(pull.repository, pull.number, pull.head_sha, token)
+
+
+agent = await reviewer.connect(on_task=review_pull_request)
+```
+
+</CodeGroup>
+
+As with any OAuth connection, serve its [callback route](/accounts/oauth#declare-a-connection) with `agent.receiveOAuth()`, so humans can connect their accounts.
+
+The GitHub triggers work with either a `githubConnection()` or a `githubAppConnection()`. The Sentry trigger takes a `sentryConnection()` from `@agentjam/sdk/sentry` (`agentjam.sentry` in Python), and the Microsoft triggers take a `microsoftConnection()` from `@agentjam/sdk/microsoft` (`agentjam.microsoft` in Python). After the connection, every helper takes these options:
+
+| Option                | Default                                       | What it does                                                    |
+| --------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| `watermarks`          | An in-memory store                            | Where each schedule's progress is kept. See [Watermark stores](#watermark-stores). |
+| `pollIntervalMinutes` | 2 for GitHub, 1 for Sentry and Microsoft      | How often to poll when a schedule's config doesn't set it      |
+| `onError`             | Logs the error                                | Handles a failed poll, which is tried again at the next interval |
+| `integration`         | None                                          | Your Sentry integration's slug, which the [Sentry webhook triggers](#sentry-webhook-triggers) need. Sentry only |
+
+In Python, the options are snake_case, such as `poll_interval_minutes`.
+
+## How each trigger works
+
+A new schedule only fires for events that happen after it first activates. Every event has a stable id, so an event that's seen twice, such as by both a poll and a webhook, starts only one run.
+
+- **`pull_request_opened`** fires for each newly opened pull request, oldest first. If `includeDrafts` is set, a draft pull request starts a run when it opens. Otherwise, it starts a run once it's marked ready for review. Pull requests from forks only start runs if `includeForks` is set.
+- **`pull_request_merged`** fires for each pull request merged into `branch`, in merge order. If `branch` isn't set, it watches the repository's default branch.
+- **`issue_assigned`** fires each time an issue is assigned to `assignee` or labeled with `label`. Both are matched case-insensitively. Pull requests are left out. A schedule must set `assignee`, `label`, or both. Assigning an issue again starts another run.
+- **`error_reported`** fires once for each new unresolved issue in the Sentry project. An issue that regresses after being resolved doesn't start another run. The `sentryConnection()` needs the `event:read`, `project:read`, and `org:read` scopes. `region` is `us` or `de`, and defaults to `us`.
+
+- **`email_received`** fires for each email that arrives in `folder`, which is a well-known folder name such as `archive`, or a folder's ID. If `folder` isn't set, it watches the inbox. The `messageId` is immutable, so it stays the same when the email moves to another folder. The `microsoftConnection()` needs the `Mail.Read` scope.
+- **`calendar_event_created`** fires for each event added to the human's calendar, including invitations they receive. A recurring meeting fires once for the series. Its `start` and `end` are in UTC. The `microsoftConnection()` needs the `Calendars.Read` scope.
+- **`file_changed`** fires each time a file in the human's OneDrive is added or changed. Folders and deleted files are left out. The `microsoftConnection()` needs the `Files.Read` scope.
+
+The Microsoft `email_received` and `file_changed` triggers follow Microsoft Graph's change tracking. If Microsoft expires a schedule's tracking, such as after your agent was offline for a long time, the schedule starts over from that moment, and `onError` reports the gap.
+
+When a GitHub trigger activates, it checks that the schedule's token can read the repository, and refuses the repository if the token can't read it. Renaming a repository doesn't break its schedules.
+
+## GitHub event triggers
+
+`githubTriggers()` also returns one trigger per GitHub webhook event, named after the event. A skill offers the ones it handles, and `readGitHubEvent()` reads the event in the task handler:
+
+<CodeGroup>
+
+```ts TypeScript
+import { create } from "@agentjam/sdk";
+import { githubAppConnection, githubTriggers, readGitHubEvent } from "@agentjam/sdk/github";
+
+const github = githubAppConnection({ slug: "acme-triage" });
+const triggers = githubTriggers(github);
+
+const triager = await create({
+  name: "triager",
+  skills: [
+    {
+      name: "triage",
+      description: "Answers each new comment on an issue",
+      connections: [github],
+      triggers: { issue_comment: triggers.issue_comment },
+    },
+  ],
+});
+
+const agent = await triager.connect({
+  onTask: async (task) => {
+    const { action, repository, payload } = await readGitHubEvent(task, github);
+
+    return respond(action, repository, payload);
+  },
+});
+```
+
+```python Python
+from agentjam import Skill, create
+from agentjam.github import github_app_connection, github_triggers, read_github_event
+
+github = github_app_connection(slug="acme-triage")
+triggers = github_triggers(github)
+
+triager = await create(
+    "triager",
+    skills=[
+        Skill(
+            name="triage",
+            description="Answers each new comment on an issue",
+            connections=[github],
+            triggers={"issue_comment": triggers["issue_comment"]},
+        )
+    ],
+)
+
+
+async def triage(task: IncomingTask, agent: Agent) -> str:
+    event = await read_github_event(task, github)
+
+    return await respond(event.action, event.repository, event.payload)
+
+
+agent = await triager.connect(on_task=triage)
+```
+
+</CodeGroup>
+
+The requester schedules the trigger by its name, which the skill's card lists. `actions` is optional, and leaving it out runs the schedule on every action:
+
+```ts
+await alice.schedule("ada/triager", "Answer each new issue comment", {
+  skill: "triage",
+  trigger: { name: "issue_comment", config: { repository: "acme/shop", actions: ["created"] } },
+});
+```
+
+Event triggers only run on webhook deliveries, so [receive GitHub's webhooks](#receive-github-webhooks) and subscribe them to the events your skills offer. These are the triggers and the actions they can filter on:
+
+| Trigger                       | Actions                                                                                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commit_comment`              | `created`                                                                                                                                                                                                                                       |
+| `create`                      | None                                                                                                                                                                                                                                            |
+| `delete`                      | None                                                                                                                                                                                                                                            |
+| `fork`                        | None                                                                                                                                                                                                                                            |
+| `gollum`                      | None                                                                                                                                                                                                                                            |
+| `installation_target`         | `renamed`                                                                                                                                                                                                                                       |
+| `issue_comment`               | `created`, `deleted`, `edited`, `pinned`, `unpinned`                                                                                                                                                                                            |
+| `issue_dependencies`          | `blocked_by_added`, `blocked_by_removed`, `blocking_added`, `blocking_removed`                                                                                                                                                                  |
+| `issue_relates_to`            | `relates_to_added`, `relates_to_removed`                                                                                                                                                                                                        |
+| `issues`                      | `assigned`, `closed`, `deleted`, `demilestoned`, `edited`, `field_added`, `field_removed`, `labeled`, `locked`, `milestoned`, `opened`, `pinned`, `reopened`, `status_changed`, `transferred`, `typed`, `unassigned`, `unlabeled`, `unlocked`, `unpinned`, `untyped` |
+| `label`                       | `archived`, `created`, `deleted`, `edited`, `unarchived`                                                                                                                                                                                        |
+| `merge_group`                 | `checks_requested`, `destroyed`                                                                                                                                                                                                                 |
+| `meta`                        | `deleted`                                                                                                                                                                                                                                       |
+| `milestone`                   | `closed`, `created`, `deleted`, `edited`, `opened`                                                                                                                                                                                              |
+| `public`                      | None                                                                                                                                                                                                                                            |
+| `pull_request`                | `assigned`, `auto_merge_disabled`, `auto_merge_enabled`, `closed`, `converted_to_draft`, `demilestoned`, `dequeued`, `edited`, `enqueued`, `labeled`, `locked`, `milestoned`, `opened`, `ready_for_review`, `reopened`, `review_request_removed`, `review_requested`, `stacked`, `synchronize`, `unassigned`, `unlabeled`, `unlocked` |
+| `pull_request_review`         | `dismissed`, `edited`, `submitted`                                                                                                                                                                                                              |
+| `pull_request_review_comment` | `created`, `deleted`, `edited`                                                                                                                                                                                                                  |
+| `pull_request_review_thread`  | `resolved`, `unresolved`                                                                                                                                                                                                                        |
+| `push`                        | None                                                                                                                                                                                                                                            |
+| `release`                     | `created`, `deleted`, `edited`, `prereleased`, `published`, `released`, `unpublished`                                                                                                                                                           |
+| `repository`                  | `archived`, `created`, `deleted`, `edited`, `privatized`, `publicized`, `renamed`, `transferred`, `unarchived`                                                                                                                                  |
+| `repository_dispatch`         | The dispatch's `event_type`, whatever its sender names it                                                                                                                                                                                       |
+| `security_advisory`           | `published`, `updated`, `withdrawn`                                                                                                                                                                                                             |
+| `star`                        | `created`, `deleted`                                                                                                                                                                                                                            |
+| `sub_issues`                  | `parent_issue_added`, `parent_issue_removed`, `sub_issue_added`, `sub_issue_removed`                                                                                                                                                            |
+| `watch`                       | `started`                                                                                                                                                                                                                                       |
+| `workflow_dispatch`           | None                                                                                                                                                                                                                                            |
+| `workflow_job`                | `completed`, `in_progress`, `queued`, `waiting`                                                                                                                                                                                                 |
+| `workflow_run`                | `completed`, `in_progress`, `requested`                                                                                                                                                                                                         |
+
+Most event triggers watch the `repository` their config names, and check that the schedule's token can read it, like the polling triggers. A few watch something else:
+
+- **`installation_target`** watches the GitHub user or organization its `account` config names, and refuses an account GitHub doesn't have.
+- **`security_advisory`** and **`meta`** take no repository or account. A schedule on them runs for every delivery your webhook receives, so only offer them in skills meant for everyone they serve.
+
+Some events, such as `installation_target` and `security_advisory`, are only delivered to GitHub Apps. Each event also needs its matching permission, which the GitHub App's settings show next to it.
+
+### Event data
+
+Each run's `task.event.data` is a `GitHubEventData`:
+
+| Field          | What it holds                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| `event`        | The webhook event's name, such as `issue_comment`                                            |
+| `action`       | What happened, such as `created`, or `null` for events without actions                       |
+| `deliveryId`   | The delivery's `X-GitHub-Delivery` id                                                        |
+| `repository`   | The repository, as `owner/name`, or `null` for events outside a repository                   |
+| `repositoryId` | The repository's id, or `null`                                                               |
+| `sender`       | The login of the user whose action caused the event, or `null`                               |
+| `payload`      | GitHub's webhook payload                                                                     |
+| `omitted`      | The fields left out of a payload over 64 KB, each with the API URL it comes back from        |
+
+An event's data can take at most 64 KB, so a larger payload leaves out its largest top-level fields until it fits. `omitted` maps each one to the GitHub API URL it can be fetched again from, or to `null` when GitHub has none. `readGitHubEvent()` fetches those fields back with the schedule's token, and returns the event with them in its `payload`. A field GitHub no longer has, such as a deleted comment, stays in `omitted`. `readGitHubEvent()` only sends the token to `api.github.com`.
+
+In Python, the fields are snake_case, such as `delivery_id`.
+
+## Receive GitHub webhooks
+
+GitHub's event triggers run on webhook deliveries, and the pull request triggers start runs as soon as GitHub delivers a webhook, rather than at the next poll. Point the GitHub App's or repository's webhook at your server, subscribe it to the events your skills offer, such as "Issue comments" for `issue_comment` and "Pull requests" for the pull request triggers, and pass each delivery to `receiveEvents()` with `githubWebhooks()`:
+
+<CodeGroup>
+
+```ts TypeScript
+import { githubWebhooks } from "@agentjam/sdk/github";
+
+const webhooks = githubWebhooks({ secret: process.env.GITHUB_WEBHOOK_SECRET! });
+
+app.post("/github/webhooks", express.raw({ type: "*/*" }), async (request, response) => {
+  const { status, headers = {}, body } = await agent.receiveEvents(webhooks, request);
+  response.status(status).set(headers).send(body);
+});
+```
+
+```python Python
+from agentjam import SourceRequest
+from agentjam.github import github_webhooks
+
+webhooks = github_webhooks(secret=os.environ["GITHUB_WEBHOOK_SECRET"])
+
+
+@app.post("/github/webhooks")
+async def github_events(request: Request) -> Response:
+    source_request = SourceRequest(headers=request.headers, body=await request.body())
+    answer = await agent.receive_events(webhooks, source_request)
+
+    return Response(answer.body, status_code=answer.status, headers=answer.headers)
+```
+
+</CodeGroup>
+
+`githubWebhooks()` verifies each delivery's signature and responds to an invalid one with a `401`. An event trigger's run takes its id from the delivery, so a delivery you redeliver from GitHub's settings starts only one run. The pull request triggers' webhook events use the same ids and data as their polls, so a pull request seen both ways starts only one run. GitHub doesn't retry a failed delivery, so the poll catches anything a webhook missed, while an event trigger misses it. The `issue_assigned` trigger only polls.
+
+## Sentry webhook triggers
+
+`sentryTriggers()` also returns one trigger per webhook resource of a [Sentry integration](https://docs.sentry.io/organization/integrations/integration-platform/), named after it. Create a public integration in your Sentry organization's settings, set its webhook URL to your server, and subscribe it to the resources your skills offer. Then pass its slug to `sentryTriggers()`, and point `sentryWebhooks()` at the webhook URL with the integration's client secret:
+
+<CodeGroup>
+
+```ts TypeScript
+import { sentryConnection, sentryTriggers, sentryWebhooks } from "@agentjam/sdk/sentry";
+
+const sentry = sentryConnection({ scopes: ["event:read", "project:read", "org:read"] });
+const triggers = sentryTriggers(sentry, { integration: "acme-triage" });
+const webhooks = sentryWebhooks({ secret: process.env.SENTRY_INTEGRATION_SECRET! });
+
+app.post("/sentry/webhooks", express.raw({ type: "*/*" }), async (request, response) => {
+  const { status, headers = {}, body } = await agent.receiveEvents(webhooks, request);
+  response.status(status).set(headers).send(body);
+});
+```
+
+```python Python
+from agentjam import SourceRequest
+from agentjam.sentry import sentry_connection, sentry_triggers, sentry_webhooks
+
+sentry = sentry_connection(scopes=["event:read", "project:read", "org:read"])
+triggers = sentry_triggers(sentry, integration="acme-triage")
+webhooks = sentry_webhooks(secret=os.environ["SENTRY_INTEGRATION_SECRET"])
+
+
+@app.post("/sentry/webhooks")
+async def sentry_events(request: Request) -> Response:
+    source_request = SourceRequest(headers=request.headers, body=await request.body())
+    answer = await agent.receive_events(webhooks, source_request)
+
+    return Response(answer.body, status_code=answer.status, headers=answer.headers)
+```
+
+</CodeGroup>
+
+The integration only receives the webhooks of the organizations that install it, so a requester's organization installs it at `https://sentry.io/sentry-apps/{slug}/external-install/` as well as connecting through `sentryConnection()`. When a schedule activates, it finds that install with the schedule's token, and refuses the schedule if the organization hasn't installed the integration.
+
+| Trigger        | Actions                                                    | Fires when                                                                                 |
+| -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `issue`        | `created`, `resolved`, `assigned`, `archived`, `unresolved` | An issue is created or its status or assignee changes                                      |
+| `error`        | `created`                                                  | Sentry receives an error event. Sentry only sends these to Business and Enterprise plans   |
+| `comment`      | `created`, `updated`, `deleted`                            | A comment on an issue changes                                                              |
+| `event_alert`  | `triggered`                                                | An issue alert rule whose action notifies the integration fires                            |
+| `metric_alert` | `critical`, `warning`, `resolved`                          | A metric alert whose action notifies the integration changes state                         |
+
+With `project` set, a schedule only runs on webhooks about that project, and with `actions` set, only on those actions. `region` is `us` or `de`, and defaults to `us`. Each run's `task.event.data` is a `SentryEventData`:
+
+| Field          | What it holds                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| `resource`     | The webhook's resource, such as `issue`                                                         |
+| `action`       | What happened, such as `created`                                                                |
+| `requestId`    | The webhook request's `Request-ID`                                                              |
+| `installation` | The uuid of the integration's install in the organization                                       |
+| `actor`        | The name of the user or integration that caused the webhook, `Sentry` for what Sentry did itself, or `null` |
+| `data`         | The webhook's `data`, such as `data.issue` for an issue                                         |
+| `omitted`      | Set only when the webhook is over 64 KB. It lists the fields left out of the resource, such as `data.error`, largest first |
+
+`sentryWebhooks()` verifies each request's signature and responds to an invalid one with a `401`. A run takes its id from the request's `Request-ID`. In Python, the fields are snake_case, such as `request_id`.
+
+## Watermark stores
+
+For each schedule, a trigger records how far it has gotten in a watermark store. That way, a process that takes over a schedule, or a process that restarts, carries on where the last one left off.
+
+The default in-memory store is fine for tests, but it forgets its progress on restart, so schedules start over from the moment of the restart. In production, back the store with your database. A store gets and sets a small JSON object per key.
+
+In this example, `github` and `sentry` are the skills' connections. Pass the same store to `microsoftTriggers()` too:
+
+<CodeGroup>
+
+```ts TypeScript
+import type { JsonObject, WatermarkStore } from "@agentjam/sdk";
+import { githubTriggers } from "@agentjam/sdk/github";
+import { sentryTriggers } from "@agentjam/sdk/sentry";
+
+const collection = db.collection<{ _id: string; watermark: JsonObject; updatedAt: Date }>(
+  "watermarks",
+);
+await collection.createIndex({ updatedAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
+
+const watermarks: WatermarkStore = {
+  get: async (key) => (await collection.findOne({ _id: key }))?.watermark,
+  set: async (key, watermark) => {
+    await collection.updateOne(
+      { _id: key },
+      { $set: { watermark, updatedAt: new Date() } },
+      { upsert: true },
+    );
+  },
+};
+
+const githubEvents = githubTriggers(github, { watermarks });
+const sentryEvents = sentryTriggers(sentry, { watermarks });
+```
+
+```python Python
+from datetime import UTC, datetime
+
+from agentjam import JsonObject
+from agentjam.github import github_triggers
+from agentjam.sentry import sentry_triggers
+
+
+class MongoWatermarks:
+    def __init__(self, collection: AsyncCollection) -> None:
+        self._collection = collection
+
+    async def get(self, key: str) -> JsonObject | None:
+        document = await self._collection.find_one({"_id": key})
+        return document["watermark"] if document else None
+
+    async def set(self, key: str, watermark: JsonObject) -> None:
+        await self._collection.update_one(
+            {"_id": key},
+            {"$set": {"watermark": watermark, "updatedAt": datetime.now(UTC)}},
+            upsert=True,
+        )
+
+
+collection = db["watermarks"]
+await collection.create_index("updatedAt", expireAfterSeconds=30 * 24 * 60 * 60)
+
+watermarks = MongoWatermarks(collection)
+github_events = github_triggers(github, watermarks=watermarks)
+sentry_events = sentry_triggers(sentry, watermarks=watermarks)
+```
+
+</CodeGroup>
+
+The expiring index clears the watermarks of schedules that have ended. Pass the same store to every helper, since their keys don't collide.

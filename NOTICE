@@ -1,0 +1,9 @@
+AgentJam
+Copyright 2026 AgentJam
+
+This product includes software developed by AgentJam (https://agentjam.com).
+
+Some agents under agents/agents/ include guides adapted from third-party
+projects under their own licenses, such as the MIT License, the Apache License
+2.0 and Creative Commons Attribution-ShareAlike 4.0. Each agent's SOURCES.md
+names the projects it draws on, their licenses and their copyright notices.

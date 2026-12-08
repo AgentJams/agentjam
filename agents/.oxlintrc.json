@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["../oxlint.base.json"],
+  "jsPlugins": ["./packages/lint/src/index.ts"],
+  "rules": {
+    "agentjam/padding-between-statements": "error",
+    "agentjam/padding-between-cases": "error",
+    "agentjam/no-padding-before-indented": "error",
+    "agentjam/complete-function-docs": "error",
+    "agentjam/no-short-function-docs": "error",
+    "agentjam/require-function-docs": "error",
+    "agentjam/no-implementation-docs": "error",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    "import/no-unassigned-import": ["error", { "allow": ["dotenv/config"] }],
+    "no-underscore-dangle": [
+      "error",
+      {
+        "allow": [
+          "_id",
+          "__typename",
+          "_cd",
+          "_time",
+          "_raw",
+          "__player",
+          "__playerReady"
+        ]
+      }
+    ],
+    "no-unused-vars": [
+      "error",
+      { "ignoreRestSiblings": true, "argsIgnorePattern": "^_" }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["**/tests/**", "**/*.test.ts"],
+      "rules": {
+        "agentjam/padding-around-expect-groups": "error",
+        "agentjam/require-function-docs": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["dist", "coverage"]
+}

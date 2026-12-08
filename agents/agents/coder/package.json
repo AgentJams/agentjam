@@ -1,0 +1,48 @@
+{
+  "name": "agentjam-coder",
+  "version": "1.0.0",
+  "description": "AgentJam's Coder Agent, which runs a coding agent in an E2B sandbox to open pull requests, investigate repositories and review pull requests",
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "skills",
+    "template"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "pnpm build && node -r dotenv/config dist/index.js",
+    "template:build": "pnpm build && node -r dotenv/config dist/sandbox/build.js",
+    "secrets:sync": "pnpm build && node -r dotenv/config dist/sandbox/secrets.js",
+    "typecheck": "tsc --noEmit -p tests",
+    "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts"
+  },
+  "keywords": [],
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "@agentjam/lib-testing": "workspace:*",
+    "@types/node": "catalog:",
+    "mongodb-memory-server": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@4arch/strompt": "catalog:",
+    "@agentjam/lib-costs": "workspace:*",
+    "@agentjam/lib-database": "workspace:*",
+    "@agentjam/lib-errors": "workspace:*",
+    "@agentjam/lib-harness": "workspace:*",
+    "@agentjam/lib-lifecycle": "workspace:*",
+    "@agentjam/lib-traces": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@octokit/rest": "^22.0.1",
+    "@typegoose/typegoose": "catalog:",
+    "ai": "catalog:",
+    "dotenv": "catalog:",
+    "e2b": "catalog:",
+    "mongoose": "catalog:",
+    "zod": "catalog:"
+  }
+}

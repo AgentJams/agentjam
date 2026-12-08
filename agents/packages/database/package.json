@@ -1,0 +1,35 @@
+{
+  "name": "@agentjam/lib-database",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An agent's own MongoDB connection, and the MongoDB-backed watermark store",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "@agentjam/sdk": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "mongoose": "catalog:"
+  },
+  "devDependencies": {
+    "@agentjam/sdk": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "@types/node": "catalog:",
+    "mongoose": "catalog:",
+    "typescript": "catalog:"
+  }
+}

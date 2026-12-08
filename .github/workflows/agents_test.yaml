@@ -1,0 +1,55 @@
+name: Test Agents
+
+on:
+  pull_request:
+    paths:
+      - "agents/**"
+      - "oxlint.base.json"
+      - ".github/actions/setup-pnpm/**"
+      - ".github/workflows/agents_test.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "agents/**"
+      - "oxlint.base.json"
+      - ".github/actions/setup-pnpm/**"
+      - ".github/workflows/agents_test.yaml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: agents
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          directory: agents
+
+      - run: pnpm format:check
+
+      - name: Select the changed packages and their dependents
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json; then
+            echo "FILTER=...[$BASE]" >> "$GITHUB_ENV"
+          else
+            echo "FILTER=*" >> "$GITHUB_ENV"
+          fi
+
+      - run: pnpm --filter "$FILTER" --filter "!{.}" build
+
+      - run: pnpm lint
+
+      - run: pnpm --filter "$FILTER" --filter "!{.}" typecheck
+
+      - run: pnpm --filter "$FILTER" --filter "!{.}" test

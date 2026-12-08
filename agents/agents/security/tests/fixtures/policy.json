@@ -1,0 +1,26 @@
+{
+  "origin": "https://shop.example.com",
+  "scheme": "https",
+  "host": "shop.example.com",
+  "hostKind": "name",
+  "port": 443,
+  "address": "203.0.113.20",
+  "methods": [
+    "GET",
+    "HEAD",
+    "OPTIONS",
+    "POST",
+    "PUT",
+    "PATCH"
+  ],
+  "writeMethods": [
+    "POST",
+    "PUT",
+    "PATCH"
+  ],
+  "requestsPerMinute": 300,
+  "requestBurst": 20,
+  "writesPerMinute": 20,
+  "writeBurst": 5,
+  "maxWaitSeconds": 15
+}

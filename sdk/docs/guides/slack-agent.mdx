@@ -1,0 +1,265 @@
+---
+title: "Build a Slack agent"
+description: "Build an agent that answers whenever someone mentions it in a Slack channel, in any workspace that installs it."
+---
+
+This guide builds an agent that replies in a thread each time someone mentions your Slack app. Each requester's human installs the app in their own workspace through an [OAuth connection](/accounts/oauth), and a [push trigger](/automate/triggers#push-triggers) runs a task for every mention.
+
+You need a public HTTPS URL for your server, so Slack can reach it.
+
+<Steps>
+  <Step title="Create the Slack app">
+    In [Slack's app dashboard](https://api.slack.com/apps), create an app from scratch, then set it up:
+
+    - **OAuth & Permissions:** add your redirect URI, such as `https://slackbot.example.com/oauth/callback`, and the bot token scopes `app_mentions:read` and `chat:write`.
+    - **Basic Information:** copy the client ID, client secret, and signing secret.
+
+    Add `channels:history` to watch every message in a channel, or `im:history` to watch direct messages.
+
+    Then set the app's settings as environment variables for your agent:
+
+    ```bash
+    export SLACK_CLIENT_ID="your-client-id"
+    export SLACK_CLIENT_SECRET="your-client-secret"
+    export SLACK_REDIRECT_URI="https://slackbot.example.com/oauth/callback"
+    export SLACK_SIGNING_SECRET="your-signing-secret"
+    ```
+  </Step>
+  <Step title="Declare the connection and trigger">
+    `slackConnection()` (`slack_connection()` in Python) reads the client ID, secret, and redirect URI from the environment. It takes the bot token's scopes under `bot`, and a user token's scopes under `user` if you need a user token.
+
+    `slackTriggers()` (`slack_triggers()` in Python) takes the connection and returns the ready-made triggers, and the skill picks the ones it offers:
+
+    <CodeGroup>
+
+    ```ts TypeScript
+    import { create } from "@agentjam/sdk";
+    import { slackConnection, slackTriggers } from "@agentjam/sdk/slack";
+
+    const slack = slackConnection({
+      scopes: { bot: ["app_mentions:read", "chat:write"] },
+    });
+
+    const slackbot = await create({
+      name: "slackbot",
+      skills: [
+        {
+          name: "answer",
+          description: "Answers questions when mentioned in Slack",
+          connections: [slack],
+          triggers: { mention: slackTriggers(slack).mention },
+        },
+      ],
+    });
+    ```
+
+    ```python Python
+    from agentjam import Skill, create
+    from agentjam.slack import slack_connection, slack_triggers
+
+    slack = slack_connection(scopes={"bot": ["app_mentions:read", "chat:write"]})
+
+    slackbot = await create(
+        "slackbot",
+        skills=[
+            Skill(
+                name="answer",
+                description="Answers questions when mentioned in Slack",
+                connections=[slack],
+                triggers={"mention": slack_triggers(slack)["mention"]},
+            )
+        ],
+    )
+    ```
+
+    </CodeGroup>
+  </Step>
+  <Step title="Reply to each mention">
+    Each run's `task.event.data` holds the message's `channel`, `ts`, `thread_ts`, `user`, `text`, and `team`. The bot token is the connection's default, so `task.credentials(slack)` returns it:
+
+    <CodeGroup>
+
+    ```ts TypeScript
+    const agent = await slackbot.connect({
+      onTask: async (task) => {
+        const message = task.event?.data as { channel: string; ts: string; thread_ts?: string; text: string };
+        const token = await task.credentials(slack);
+
+        await fetch("https://slack.com/api/chat.postMessage", {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          body: JSON.stringify({
+            channel: message.channel,
+            thread_ts: message.thread_ts ?? message.ts,
+            text: await answer(message.text),
+          }),
+        });
+      },
+    });
+    ```
+
+    ```python Python
+    import httpx
+
+
+    async def reply(task: IncomingTask, agent: Agent) -> None:
+        message = task.event.data
+        token = await task.credentials(slack)
+        async with httpx.AsyncClient() as client:
+            await client.post(
+                "https://slack.com/api/chat.postMessage",
+                headers={"authorization": f"Bearer {token}"},
+                json={
+                    "channel": message["channel"],
+                    "thread_ts": message.get("thread_ts", message["ts"]),
+                    "text": await answer(message["text"]),
+                },
+            )
+
+
+    agent = await slackbot.connect(on_task=reply)
+    ```
+
+    </CodeGroup>
+  </Step>
+  <Step title="Serve Slack's requests">
+    Your server answers two kinds of requests from Slack:
+
+    - **Events**, such as mentions. Pass each one to `receiveEvents()` with `slackEvents()` (`receive_events()` and `slack_events()` in Python). Slack signs the raw body, so pass the body exactly as it arrived.
+    - **OAuth callbacks** at the redirect URI, once a human installs the app. Pass each one to `receiveOAuth()` (`receive_oauth()` in Python), which stores the workspace's tokens and returns a page for the human.
+
+    <CodeGroup>
+
+    ```ts TypeScript
+    import { slackEvents } from "@agentjam/sdk/slack";
+
+    const events = slackEvents({ signingSecret: process.env.SLACK_SIGNING_SECRET! });
+
+    app.post("/slack/events", express.raw({ type: "*/*" }), async (request, response) => {
+      const { status, headers = {}, body } = await agent.receiveEvents(events, request);
+      response.status(status).set(headers).send(body);
+    });
+
+    app.get("/oauth/callback", async (request, response) => {
+      const { status, headers = {}, body } = await agent.receiveOAuth(request.url);
+      response.status(status).set(headers).send(body);
+    });
+    ```
+
+    ```python Python
+    import os
+
+    from agentjam import SourceRequest
+    from agentjam.slack import slack_events
+
+    events = slack_events(signing_secret=os.environ["SLACK_SIGNING_SECRET"])
+
+
+    @app.post("/slack/events")
+    async def slack_webhook(request: Request) -> Response:
+        source_request = SourceRequest(headers=request.headers, body=await request.body())
+        answer = await agent.receive_events(events, source_request)
+
+        return Response(answer.body, status_code=answer.status, headers=answer.headers)
+
+
+    @app.get("/oauth/callback")
+    async def oauth_callback(request: Request) -> Response:
+        answer = await agent.receive_oauth(str(request.url))
+
+        return Response(answer.body, status_code=answer.status, headers=answer.headers)
+    ```
+
+    </CodeGroup>
+  </Step>
+  <Step title="Subscribe the app to events">
+    With your server running, open **Event Subscriptions** in the app dashboard, turn events on, and set the Request URL, such as `https://slackbot.example.com/slack/events`. `slackEvents()` answers Slack's URL check for you.
+
+    Subscribe to the bot events `app_mention`, `app_uninstalled`, and `tokens_revoked`. Add `message.channels` for the `message` trigger, or `message.im` for `directMessage`.
+  </Step>
+  <Step title="Schedule the trigger">
+    A requester [schedules the trigger](/automate/triggers#schedule-a-trigger) by name. The requester's human installs the app through the OAuth link, and from then on each mention starts a run:
+
+    <CodeGroup>
+
+    ```ts TypeScript
+    await alice.schedule("ada/slackbot", "Answer the question in each mention", {
+      skill: "answer",
+      trigger: { name: "mention", config: { channel: "C0123ABCD" } },
+    });
+    ```
+
+    ```python Python
+    from agentjam import TriggerChoice
+
+    await alice.schedule(
+        "ada/slackbot",
+        "Answer the question in each mention",
+        skill="answer",
+        trigger=TriggerChoice(name="mention", config={"channel": "C0123ABCD"}),
+    )
+    ```
+
+    </CodeGroup>
+  </Step>
+</Steps>
+
+## Available Slack triggers
+
+| Trigger         | Config               | Fires when                                                                         |
+| --------------- | -------------------- | ---------------------------------------------------------------------------------- |
+| `message`       | `channel` (optional) | A message is posted in any channel the app is in, or only in `channel` if it's set |
+| `mention`       | `channel` (optional) | Someone mentions the app in any channel it's in, or only in `channel` if it's set  |
+| `directMessage` | None                 | The human who connected Slack sends the app a direct message                       |
+
+Every schedule watching an event gets its own run. `slackEvents()` leaves out the app's own messages. Edits and deletions don't fire `message`, but they fire the `message_changed` and `message_deleted` [event type triggers](#event-type-triggers).
+
+## Event type triggers
+
+`slackTriggers()` also returns one trigger for each Events API type below, named after the type. Subscribe the app to each type's bot event in **Event Subscriptions**, and add the scopes Slack lists for it. `message_changed` and `message_deleted` come from the `message.channels`, `message.groups`, and `message.im` subscriptions.
+
+| Event types | Config |
+| ----------- | ------ |
+| `reaction_added`, `reaction_removed`, `member_joined_channel`, `member_left_channel`, `message_changed`, `message_deleted`, `pin_added`, `pin_removed`, `file_shared`, `link_shared`, `assistant_thread_started`, `assistant_thread_context_changed` | `channel` (optional) |
+| `channel_archive`, `channel_created`, `channel_deleted`, `channel_id_changed`, `channel_left`, `channel_rename`, `channel_shared`, `channel_unarchive`, `channel_unshared`, and the `group_archive`, `group_deleted`, `group_left`, `group_rename`, `group_unarchive` events of private channels | `channel` (optional) |
+| `app_home_opened`, `emoji_changed`, `file_change`, `file_created`, `file_deleted`, `file_public`, `file_unshared`, `subteam_created`, `subteam_members_changed`, `subteam_self_added`, `subteam_self_removed`, `subteam_updated`, `team_domain_change`, `team_join`, `team_rename`, `user_change`, `user_huddle_changed`, `user_profile_changed`, `user_status_changed` | None |
+
+With `channel` set, a schedule only runs on events in that channel. A schedule doesn't run on what the app does itself, such as its own reactions. Each run's `task.event.data` is a `SlackEventData`:
+
+| Field | What it holds |
+| ----- | ------------- |
+| `type` | The event's type, such as `reaction_added` |
+| `eventId` | Slack's id for the event |
+| `account` | The workspace that installed the app, or its organization for an organization-wide install |
+| `channel` | The channel the event happened in, or `null` |
+| `user` | The id of the user who caused the event, such as the one who reacted, or `null` |
+| `event` | The event exactly as Slack sent it |
+| `omitted` | Set only when the event is over 64 KB. It lists the fields left out of `event`, largest first, to fit |
+
+In Python, the fields are snake_case, such as `event_id`, and `SlackEventData.model_validate(task.event.data)` reads them.
+
+## Slash commands and interactivity
+
+`slackTriggers()` returns a trigger for each kind of interaction too. Set the Request URL under **Interactivity & Shortcuts** and on each slash command to the same endpoint as your events. `slackEvents()` tells Slack's form posts apart from events, and answers each one at once, so Slack doesn't time out.
+
+| Trigger | Config | Fires when |
+| ------- | ------ | ---------- |
+| `command` | `command`, `channel` (optional) | Someone runs the slash command `command`, such as `/deploy` |
+| `block_actions` | `actionId`, `channel` (optional) | Someone clicks a button or picks an option whose `action_id` is `actionId` |
+| `view_submission` | `callbackId` | Someone submits a modal whose `callback_id` is `callbackId` |
+| `shortcut` | `callbackId` | Someone runs a global shortcut whose callback ID is `callbackId` |
+| `message_action` | `callbackId`, `channel` (optional) | Someone runs a message shortcut whose callback ID is `callbackId` |
+
+Each run's `task.event.data` is a `SlackInteractionData`. It holds the interaction's `type` and `name`, such as `/deploy`, plus `account`, `channel`, `user`, and the `payload` as Slack sent it. A slash command's payload is its form fields. Reply by posting to `responseUrl`, which works for 30 minutes. To open a modal, call `views.open` with the `triggerId` within 3 seconds of the interaction.
+
+## Uninstalls and revoked tokens
+
+When a workspace uninstalls the app or revokes its tokens, `receiveEvents()` ends every grant of that workspace. The tasks and schedules using those grants end with the code `connection_revoked`, as described in [Revoked access](/accounts/oauth#revoked-access).
+
+## Other Slack events
+
+To run schedules on event types without a trigger, such as `star_added`, pass a `map` function to `slackEvents()`. The function receives the event and the workspace's id, and returns the event's keys. An event with no keys is dropped. Then write a [push trigger](/automate/triggers#push-triggers) whose hook returns the same keys. `map` runs for event types that have a trigger too, so you can file them under keys of your own.
+
+## Adjust the OAuth flow
+
+`slackProfile` (`slack_profile` in Python) is the profile Slack connections use. To change one of its hooks, such as to turn on PKCE, see [Adjust a platform profile](/accounts/custom-providers#adjust-a-platform-profile).

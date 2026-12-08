@@ -1,0 +1,81 @@
+:root {
+  --ink: #1f2933;
+  --muted: #6b7280;
+  --rule: #e5e7eb;
+  --accent: #0072b2;
+}
+
+body {
+  max-width: 46rem;
+  margin: 3rem auto;
+  padding: 0 1.25rem;
+  color: var(--ink);
+  font: 1.05rem/1.65 Georgia, "Times New Roman", serif;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 2rem;
+  margin: 0 0 1.5rem;
+}
+
+h2 {
+  margin-top: 2.5rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+a {
+  color: var(--accent);
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 0.92rem/1.4 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+th,
+td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  border-bottom: 2px solid var(--ink);
+}
+
+blockquote {
+  margin: 1.25rem 0;
+  padding: 0 1rem;
+  border-left: 3px solid var(--rule);
+  color: var(--muted);
+}
+
+code {
+  font-size: 0.9em;
+}
+
+.footnotes {
+  margin-top: 3rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.footnote-ref {
+  text-decoration: none;
+}

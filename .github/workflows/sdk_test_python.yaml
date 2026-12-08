@@ -1,0 +1,39 @@
+name: Python SDK
+
+on:
+  push:
+    branches: [main]
+    paths: ["sdk/packages/python/**", "sdk/packages/js/**", ".github/actions/setup-pnpm/**", ".github/workflows/sdk_test_python.yaml"]
+  pull_request:
+    paths: ["sdk/packages/python/**", "sdk/packages/js/**", ".github/actions/setup-pnpm/**", ".github/workflows/sdk_test_python.yaml"]
+
+defaults:
+  run:
+    working-directory: sdk/packages/python
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          directory: sdk/packages/js
+          pnpm-version: 11
+      - run: pnpm build
+        working-directory: sdk/packages/js
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: sdk/packages/python/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: uv run pytest --cov
+      - run: uv build

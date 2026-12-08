@@ -1,0 +1,41 @@
+{
+  "name": "agentjam-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "End-to-end tests that run several agents' real handlers together on one MemoryRelay, and check that the requests each agent sends another fit the skill it calls",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "test:sandboxes": "vitest run --config vitest.sandboxes.config.ts"
+  },
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "@4arch/strompt": "catalog:",
+    "@agentjam/lib-costs": "workspace:*",
+    "@agentjam/lib-harness": "workspace:*",
+    "@agentjam/lib-models": "workspace:*",
+    "@agentjam/lib-testing": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/openai": "catalog:",
+    "@types/node": "catalog:",
+    "agentjam-coder": "workspace:*",
+    "agentjam-factory": "workspace:*",
+    "agentjam-mail": "workspace:*",
+    "agentjam-research": "workspace:*",
+    "agentjam-sales": "workspace:*",
+    "agentjam-security": "workspace:*",
+    "agentjam-video": "workspace:*",
+    "ai": "catalog:",
+    "dotenv": "catalog:",
+    "e2b": "catalog:",
+    "ioredis": "catalog:",
+    "mongodb-memory-server": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

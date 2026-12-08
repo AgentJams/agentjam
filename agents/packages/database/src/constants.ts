@@ -1,0 +1,4 @@
+export const DUPLICATE_KEY_ERROR_CODE = 11000;
+export const INDEX_ALREADY_EXISTS_CODE = 68;
+
+export const WATERMARK_TTL_SECONDS = 30 * 24 * 60 * 60;

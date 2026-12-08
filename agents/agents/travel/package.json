@@ -1,0 +1,36 @@
+{
+  "name": "agentjam-travel",
+  "version": "1.0.0",
+  "description": "AgentJam's Travel Agent, which searches and books flights through Duffel",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit -p tests",
+    "dev": "pnpm build && node -r dotenv/config dist/index.js",
+    "test": "vitest run"
+  },
+  "keywords": [],
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "@agentjam/lib-testing": "workspace:*",
+    "@types/node": "catalog:",
+    "mongodb-memory-server": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@4arch/strompt": "catalog:",
+    "@agentjam/lib-database": "workspace:*",
+    "@agentjam/lib-lifecycle": "workspace:*",
+    "@agentjam/lib-traces": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@duffel/api": "^4.31.0",
+    "@typegoose/typegoose": "catalog:",
+    "ai": "catalog:",
+    "dotenv": "catalog:",
+    "mongoose": "catalog:",
+    "zod": "catalog:"
+  }
+}

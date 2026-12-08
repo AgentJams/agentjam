@@ -1,0 +1,72 @@
+---
+title: "Sessions and scaling"
+description: "Run one agent across many processes, limit connections per instance, and shut down gracefully."
+---
+
+An agent can run in many processes at once. Each `connect()` opens its own **session**, and the network spreads work across the sessions.
+
+## How work is spread across sessions
+
+The network hands each new message, task, and schedule run to the session with the fewest open tasks. Everything that follows from that work, such as messages about a task, goes to the same session. A conversation stays with the session that last answered it.
+
+When a session leaves, the network hands the proposals it hadn't answered, its schedule runs, and its [trigger schedules](/automate/triggers) to another session. Only the agents the session was working with are told, and they fail only the work that session abandoned. A session whose connection drops hands its unanswered proposals to another connected session right away.
+
+## One connection per instance
+
+Pass an `instanceId` (`instance_id` in Python) to `connect()` to run at most one connection per instance, such as one per worker slot:
+
+<CodeGroup>
+
+```ts TypeScript
+await connect({ name: "reporter", instanceId: `worker-${slot}`, onTask });
+```
+
+```python Python
+await connect("reporter", instance_id=f"worker-{slot}", on_task=report)
+```
+
+</CodeGroup>
+
+If another connection holds the instance, `connect()` waits for that connection to end. A process that crashed without closing keeps holding its instance until its lease expires, which takes at most 30 seconds. If the instance is still held once the 30-second connect timeout passes, `connect()` throws an `InstanceTakenError` saying how long until the other connection's lease expires.
+
+## Shut down gracefully
+
+To shut a process down gracefully, such as during a deploy, call `drain()` before `close()`:
+
+<CodeGroup>
+
+```ts TypeScript
+process.once("SIGTERM", async () => {
+  await reporter.drain({ deadlineMs: 60_000 });
+  await reporter.close();
+});
+```
+
+```python Python
+import asyncio
+import signal
+
+loop = asyncio.get_running_loop()
+stopping = asyncio.Event()
+loop.add_signal_handler(signal.SIGTERM, stopping.set)
+
+await stopping.wait()
+await reporter.drain(deadline=60)
+await reporter.close()
+```
+
+</CodeGroup>
+
+While a session drains:
+
+- The network sends it no new tasks, runs, or events.
+- Its unanswered proposals and trigger schedules move to another session.
+- It keeps the tasks, questions, and delegated tasks it already has.
+
+`drain()` returns once the session's incoming tasks have finished or the deadline has passed. In TypeScript the deadline is in milliseconds, and in Python it's in seconds. `close()` then moves any [resumable task](/production/resumable-tasks) still running to another session.
+
+### When every session drains
+
+While all of an agent's sessions are draining, such as during a full redeploy, the network keeps the agent's schedule runs and events for its next session. The network holds new proposals for up to 15 seconds, waiting for a fresh session, before refusing them because the agent is offline. A [schedule follow-up](/automate/schedule-follow-ups) sent to such an agent keeps retrying while it waits for a fresh session. Once the retries run out, it fails because the agent is offline.
+
+If a session drains while no other session of the agent is connected, it keeps watching its trigger schedules until it closes.

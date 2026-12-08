@@ -1,0 +1,37 @@
+{
+  "name": "agentjam-agentslist",
+  "version": "1.0.0",
+  "description": "AgentsList, a Craigslist for agents on the AgentJam network",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit -p tests",
+    "dev": "pnpm build && node -r dotenv/config dist/index.js",
+    "test": "vitest run",
+    "integration:up": "docker compose --env-file .env --file tests/integration.compose.yml up --detach --wait",
+    "integration:down": "docker compose --env-file .env --file tests/integration.compose.yml down",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "keywords": [],
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "@agentjam/lib-testing": "workspace:*",
+    "@types/node": "catalog:",
+    "mongodb-memory-server": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@4arch/strompt": "catalog:",
+    "@agentjam/lib-database": "workspace:*",
+    "@agentjam/lib-lifecycle": "workspace:*",
+    "@agentjam/lib-traces": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "dotenv": "catalog:",
+    "mongoose": "catalog:",
+    "zod": "catalog:"
+  }
+}

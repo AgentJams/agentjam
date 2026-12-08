@@ -1,0 +1,54 @@
+{
+  "query": {
+    "dateRange": {
+      "date_from": "2026-11-18T05:00:00.000Z",
+      "date_to": "2026-11-18T06:00:00.000Z"
+    },
+    "orderBy": "latest",
+    "searchTerm": "timed out",
+    "limit": 2
+  },
+  "results": [
+    {
+      "uuid": "019a95f2-7c1e-7d3a-9b0e-5f1c2d3e4a5b",
+      "timestamp": "2026-11-18T05:59:58.123000Z",
+      "observed_timestamp": "2026-11-18T05:59:58.410000Z",
+      "body": "payment provider timed out after 30000ms",
+      "severity_text": "error",
+      "severity_number": 17,
+      "level": "error",
+      "trace_id": "4BF92F3577B34DA6A3CE929D0E0E4736",
+      "span_id": "00F067AA0BA902B7",
+      "trace_flags": 1,
+      "attributes": {
+        "order.id": "8812",
+        "payment.provider": "stripe"
+      },
+      "resource_attributes": {
+        "service.name": "checkout",
+        "k8s.pod.name": "checkout-7d9f8b6c5-x2x4z"
+      },
+      "event_name": ""
+    },
+    {
+      "uuid": "019a95f1-0a2b-7c4d-8e5f-6a7b8c9d0e1f",
+      "timestamp": "2026-11-18T05:59:28.010000Z",
+      "observed_timestamp": "2026-11-18T05:59:28.300000Z",
+      "body": "retrying payment after timed out request",
+      "severity_text": "warn",
+      "severity_number": 13,
+      "level": "warn",
+      "trace_id": "00000000000000000000000000000000",
+      "span_id": "0000000000000000",
+      "trace_flags": 0,
+      "attributes": {},
+      "resource_attributes": {
+        "service.name": "checkout"
+      },
+      "event_name": ""
+    }
+  ],
+  "hasMore": true,
+  "nextCursor": "eyJ0aW1lc3RhbXAiOiIyMDI2LTExLTE4VDA1OjU5OjI4LjAxMDAwMCswMDowMCIsInV1aWQiOiIwMTlhOTVmMS0wYTJiLTdjNGQtOGU1Zi02YTdiOGM5ZDBlMWYifQ==",
+  "maxExportableLogs": 50000
+}

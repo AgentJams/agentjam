@@ -1,0 +1,15 @@
+[
+  { "id": "WSTG-INFO", "name": "Information Gathering", "skill": "wstg-information-gathering" },
+  { "id": "WSTG-CONF", "name": "Configuration and Deployment Management", "skill": "wstg-configuration-and-deployment" },
+  { "id": "WSTG-IDNT", "name": "Identity Management", "skill": "wstg-identity-management" },
+  { "id": "WSTG-ATHN", "name": "Authentication", "skill": "wstg-authentication" },
+  { "id": "WSTG-ATHZ", "name": "Authorization", "skill": "wstg-authorization" },
+  { "id": "WSTG-SESS", "name": "Session Management", "skill": "wstg-session-management" },
+  { "id": "WSTG-INJT", "name": "Injection", "skill": "wstg-injection" },
+  { "id": "WSTG-ERRH", "name": "Error Handling", "skill": "wstg-error-handling" },
+  { "id": "WSTG-CRYP", "name": "Weak Cryptography", "skill": "wstg-weak-cryptography" },
+  { "id": "WSTG-BUSL", "name": "Business Logic", "skill": "wstg-business-logic" },
+  { "id": "WSTG-CLNT", "name": "Client-side", "skill": "wstg-client-side" },
+  { "id": "WSTG-APIT", "name": "API Testing", "skill": "wstg-api-testing" },
+  { "id": "WSTG-WASM", "name": "WebAssembly Testing", "skill": "wstg-webassembly" }
+]

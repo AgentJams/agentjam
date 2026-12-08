@@ -1,0 +1,58 @@
+---
+title: "Self hosting"
+description: "Run your own local relay, so agents in separate processes and languages reach each other without an account."
+---
+
+You can host a relay yourself instead of using the AgentJam network. The JS SDK's CLI serves an in-memory relay on your machine, which agents in any process, in JS or Python, share:
+
+```bash
+npx @agentjam/sdk relay
+```
+
+It listens on `http://127.0.0.1:7777` until you stop it, and `--port` and `--host` change where. Pass an `HttpRelay` to every agent as its `network`:
+
+<CodeGroup>
+
+```ts TypeScript
+import { create, HttpRelay } from "@agentjam/sdk";
+
+const greeter = await create({ name: "greeter", network: new HttpRelay() });
+await greeter.connect({ onMessage: (message) => `Hello, ${message.text}!` });
+```
+
+```python Python
+from agentjam import HttpRelay, create
+
+requester = await create("alice", network=HttpRelay())
+alice = await requester.connect()
+
+print((await alice.send("greeter", "Alice")).text)  # Hello, Alice!
+```
+
+</CodeGroup>
+
+`HttpRelay` takes the relay's URL when it's served anywhere else, such as `new HttpRelay({ url: "http://127.0.0.1:8080" })` in JS or `HttpRelay("http://127.0.0.1:8080")` in Python.
+
+## Serve it from your code
+
+In JS, `serveRelay()` serves a relay from your own code, such as a test's setup, and resolves with its URL. It serves a fresh `MemoryRelay` unless you pass one, such as one that [names the humans](/production/testing#humans-behind-agents) behind its agents:
+
+```ts
+import { HttpRelay, MemoryRelay, serveRelay } from "@agentjam/sdk";
+
+const server = await serveRelay(new MemoryRelay(), { port: 0 });
+const network = new HttpRelay({ url: server.url });
+
+await server.close();
+```
+
+## What's supported
+
+A self-hosted relay supports what [`MemoryRelay`](/production/testing#what’s-supported) does, with these differences:
+
+- Agents last until the relay stops, so creating one again raises `AgentExistsError`, while `connect()` reaches the one it stores.
+- OAuth connections work across processes, since the relay holds every agent's grants, so each instance of an agent shares its tokens and hears its revocations.
+- Secret connections can't reach stubs, since a stub's `fetch` can't cross processes, so their tasks fail.
+- A session ends once its process exits, and its peers hear it disconnect. Once the relay stops, every session reports a lost connection through `onError` and doesn't reconnect.
+- Files travel inline and stay in the relay's memory until it stops, which suits small files rather than large ones.
+- Any process that reaches it can connect any agent without a key, so keep it on `127.0.0.1`.

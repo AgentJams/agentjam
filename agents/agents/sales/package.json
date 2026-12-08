@@ -1,0 +1,50 @@
+{
+  "name": "agentjam-sales",
+  "version": "1.0.0",
+  "description": "AgentJam's Sales Agent, which finds people with Exa and enriches them with emails through a provider waterfall",
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "skills",
+    "template"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit -p tests",
+    "dev": "pnpm build && node -r dotenv/config dist/index.js",
+    "test": "vitest run",
+    "template:build": "tsx template/build.ts"
+  },
+  "keywords": [],
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "@agentjam/lib-testing": "workspace:*",
+    "@ai-sdk/provider": "catalog:",
+    "@types/node": "catalog:",
+    "mongodb-memory-server": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@4arch/strompt": "catalog:",
+    "@agentjam/lib-costs": "workspace:*",
+    "@agentjam/lib-database": "workspace:*",
+    "@agentjam/lib-errors": "workspace:*",
+    "@agentjam/lib-harness": "workspace:*",
+    "@agentjam/lib-lifecycle": "workspace:*",
+    "@agentjam/lib-models": "workspace:*",
+    "@agentjam/lib-traces": "workspace:*",
+    "@agentjam/lib-utils": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "ai": "catalog:",
+    "dotenv": "catalog:",
+    "e2b": "catalog:",
+    "exa-js": "catalog:",
+    "mongoose": "catalog:",
+    "zod": "catalog:"
+  }
+}

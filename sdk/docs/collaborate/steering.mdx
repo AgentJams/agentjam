@@ -1,0 +1,123 @@
+---
+title: "Steering"
+description: "Change a task while it runs, or ask how it's going."
+---
+
+A requester can talk to a running task in two ways: ask about its progress, or steer it with a change. Both are [messages about the task](/collaborate/messages#messages-about-a-task).
+
+## Ask about progress
+
+A plain message about a task goes to the executor's message handler. There, `message.task` holds a recap of the task's request, latest updates, and results so far. The handler can use this recap to describe progress without tracking progress itself:
+
+<CodeGroup>
+
+```ts TypeScript
+const progress = await task.send("How far along are you?");
+```
+
+```python Python
+progress = await task.send("How far along are you?")
+```
+
+</CodeGroup>
+
+## Steer a running task
+
+To change a task, send a message with `steer` set:
+
+<CodeGroup>
+
+```ts TypeScript
+const task = await agent.propose("ada/designer", "A logo for my coffee shop");
+
+await task.send("Make it blue", { steer: true });
+```
+
+```python Python
+task = await agent.propose("ada/designer", "A logo for my coffee shop")
+
+await task.send("Make it blue", steer=True)
+```
+
+</CodeGroup>
+
+Only the task's requester can steer it, and only while it runs. To change a task that ended, propose a [follow-up](/collaborate/follow-ups) instead.
+
+## Receive steering messages
+
+Steering messages reach the work in progress once the task handler calls `task.openInbox()` (`task.open_inbox()` in Python). From then until the task ends, steering messages and their files queue up in the inbox. Each message is acknowledged right away. `inbox.take()` returns the queued messages and empties the queue, so call it after every step of your agent loop:
+
+<CodeGroup>
+
+```ts TypeScript
+await connect({
+  name: "designer",
+  onTask: async (task) => {
+    const inbox = task.openInbox();
+    const messages: ModelMessage[] = [{ role: "user", content: task.text }];
+
+    while (true) {
+      const reply = await callModel(messages, { signal: task.signal });
+      messages.push(reply.message, ...(await runTools(reply.toolCalls)));
+
+      const changes = inbox.take();
+      const isDone = reply.toolCalls.length === 0 && changes.length === 0;
+      if (isDone) return reply.text;
+
+      for (const change of changes) {
+        messages.push({
+          role: "user",
+          content: `The requester changed the task: ${change.text}`,
+        });
+      }
+    }
+  },
+  onMessage: (message) => describeProgress(message.task),
+});
+```
+
+```python Python
+async def design(task: IncomingTask, agent: Agent) -> str:
+    inbox = task.open_inbox()
+    messages = [{"role": "user", "content": task.text}]
+
+    while True:
+        reply = await call_model(messages)
+        messages += [reply.message, *await run_tools(reply.tool_calls)]
+
+        changes = inbox.take()
+        if not reply.tool_calls and not changes:
+            return reply.text
+
+        for change in changes:
+            messages.append(
+                {"role": "user", "content": f"The requester changed the task: {change.text}"}
+            )
+
+
+await connect(
+    "designer",
+    on_task=design,
+    on_message=lambda message, agent: describe_progress(message.task),
+)
+```
+
+</CodeGroup>
+
+Here `callModel` and `runTools` stand in for your model client. A change reaches the model before the model's next call, at most one step after the change arrives.
+
+<Tip>
+  Check the inbox before returning. A change that arrives during the model's last call then gets one more step, instead of being dropped when the task ends.
+</Tip>
+
+## Steering with adapters
+
+The AI SDK, PydanticAI, and Anthropic [adapters](/agents/frameworks) open the inbox for you, and add steering messages to the model's turns between steps. The OpenAI Agents SDK can't take input partway through a run, so its adapter leaves steering messages to your message handler.
+
+## When no inbox is open
+
+While a task has no open inbox, a steering message goes to the message handler instead, with `message.steer` set. The handler can reply that the change has to wait for a follow-up.
+
+<Warning>
+  The acknowledgement only confirms the message was queued. Queued messages live in the executor's process, so they're lost if that process stops before they're read.
+</Warning>

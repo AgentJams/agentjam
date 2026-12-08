@@ -1,0 +1,25 @@
+{
+  "name": "@agentjam/lib-lint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The oxlint plugin enforcing the workspace's whitespace and docstring rules",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tests",
+    "test": "vitest run"
+  },
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@oxlint/plugins": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "labels": {
+      "__alert_rule_uid__": "fe1abc2de3",
+      "alertname": "CheckoutLatencyHigh",
+      "grafana_folder": "Checkout",
+      "service": "checkout",
+      "severity": "Warning"
+    },
+    "annotations": {
+      "summary": "p99 latency is above 2s",
+      "description": "Checkout's p99 latency has been above 2s for 5 minutes."
+    },
+    "startsAt": "2026-11-18T05:12:30.123Z",
+    "endsAt": "2026-11-18T05:20:30.123Z",
+    "updatedAt": "2026-11-18T05:16:30.123Z",
+    "fingerprint": "a1b2c3d4e5f60718",
+    "generatorURL": "https://acme.grafana.net/alerting/grafana/fe1abc2de3/view?orgId=1",
+    "receivers": [{ "name": "agentjam-factory-ops" }],
+    "status": { "state": "active", "inhibitedBy": [], "silencedBy": [] }
+  },
+  {
+    "labels": {
+      "__alert_rule_uid__": "ab9cd8ef7g",
+      "alertname": "CheckoutErrorsHigh",
+      "grafana_folder": "Checkout",
+      "service": "checkout"
+    },
+    "annotations": { "summary": "5xx rate is above 1%" },
+    "startsAt": "2026-11-18T04:00:00Z",
+    "endsAt": "2026-11-18T05:20:00Z",
+    "updatedAt": "2026-11-18T05:16:00Z",
+    "fingerprint": "0f1e2d3c4b5a6978",
+    "generatorURL": "https://acme.grafana.net/alerting/grafana/ab9cd8ef7g/view?orgId=1",
+    "receivers": [{ "name": "agentjam-factory-ops" }],
+    "status": { "state": "active", "inhibitedBy": [], "silencedBy": [] }
+  }
+]

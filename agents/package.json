@@ -1,0 +1,42 @@
+{
+  "name": "agentjam-agents",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AgentJam's agents, the libraries they share, and their end-to-end tests",
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "format": "prettier --write \"**/*.{js,cjs,mjs,ts,tsx,mts}\"",
+    "format:check": "prettier --check \"**/*.{js,cjs,mjs,ts,tsx,mts}\"",
+    "trace": "tsx scripts/trace.ts"
+  },
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.18.0",
+      "onFail": "download"
+    }
+  },
+  "devDependencies": {
+    "@agentjam/lib-database": "workspace:*",
+    "@agentjam/lib-traces": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "@types/node": "catalog:",
+    "ai": "catalog:",
+    "mongoose": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "prettier": "catalog:",
+    "prettier-plugin-organize-imports": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  },
+  "packageManager": "pnpm@12.18.0",
+  "type": "module"
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=__WIDTH__, height=__HEIGHT__" />
+    <link rel="stylesheet" href="studio/fonts.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <script src="studio/gsap/gsap.min.js"></script>
+    <script src="kit.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; background: #000; }
+      #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; font-family: var(--font-body); font-synthesis: none; color: var(--ink); }
+      .footage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .layer { position: absolute; inset: 0; }
+      #plate { z-index: 0; }
+      #front { z-index: 30; }
+      .caption { position: absolute; left: 0; right: 0; bottom: 110px; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 68px; line-height: 1.1; text-shadow: 0 4px 22px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.6); }
+      .caption span { display: inline-block; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="__ID__" data-start="0" data-duration="__DURATION__" data-width="__WIDTH__" data-height="__HEIGHT__">
+      <video id="plate" class="clip footage" src="plate.mp4" data-start="0" data-duration="__DURATION__" data-media-start="0" data-track-index="0" muted playsinline></video>
+      <div id="front" class="layer"></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+
+      const WORDS = __WORDS__;
+      const DURATION = __DURATION__;
+      const MAX_WORDS = 4;
+      const BREAK_AT_PAUSE = 0.3;
+      const LEAD = 0.05;
+      const INK = kit.token("ink");
+      const ACCENT = kit.token("accent");
+      const tl = gsap.timeline({ paused: true });
+
+      const groups = WORDS.reduce((all, word) => {
+        const group = all[all.length - 1];
+        const previous = group?.[group.length - 1];
+        const breaks = !group || group.length >= MAX_WORDS || word.start - previous.end > BREAK_AT_PAUSE || /[.?!]$/.test(previous.word);
+
+        if (breaks) all.push([word]);
+        else group.push(word);
+
+        return all;
+      }, []);
+
+      groups.forEach((group, index) => {
+        const line = document.createElement("div");
+        const next = groups[index + 1];
+        const closes = Math.min(DURATION, next ? Math.max(0, next[0].start - LEAD) : group[group.length - 1].end + 0.6);
+
+        line.className = "caption";
+        document.querySelector("#front").append(line);
+
+        group.forEach((word, position) => {
+          const span = document.createElement("span");
+          const starts = Math.max(0, word.start - LEAD);
+          const following = group[position + 1];
+
+          span.textContent = word.word;
+          line.append(span, " ");
+
+          tl.fromTo(span, { opacity: 0, y: 14, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.12, ease: "power3.out" }, starts);
+          tl.set(span, { color: ACCENT }, starts);
+          tl.set(span, { color: INK }, following ? Math.max(0, following.start - LEAD) : closes);
+        });
+
+        tl.set(line, { opacity: 0 }, closes);
+      });
+
+      window.__timelines["__ID__"] = tl;
+    </script>
+  </body>
+</html>

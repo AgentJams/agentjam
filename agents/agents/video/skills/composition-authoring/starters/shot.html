@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=__WIDTH__, height=__HEIGHT__" />
+    <link rel="stylesheet" href="studio/fonts.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <script src="studio/gsap/gsap.min.js"></script>
+    <script src="kit.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; background: #000; }
+      #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; font-family: var(--font-body); font-synthesis: none; color: var(--ink); }
+      .footage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .layer { position: absolute; inset: 0; }
+      #plate { z-index: 0; }
+      #front { z-index: 30; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="__ID__" data-start="0" data-duration="__DURATION__" data-width="__WIDTH__" data-height="__HEIGHT__">
+      <video id="plate" class="clip footage" src="plate.mp4" data-start="0" data-duration="__DURATION__" data-media-start="0" data-track-index="0" muted playsinline></video>
+      <div id="front" class="layer"></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+
+      const WORDS = __WORDS__;
+      const FACE = __FACE__;
+      const tl = gsap.timeline({ paused: true });
+
+      window.__timelines["__ID__"] = tl;
+    </script>
+  </body>
+</html>

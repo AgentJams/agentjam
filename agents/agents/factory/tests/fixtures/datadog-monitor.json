@@ -1,0 +1,12 @@
+{
+  "id": 1234567,
+  "name": "High CPU on checkout",
+  "type": "query alert",
+  "message": "CPU usage is above 90% on checkout",
+  "query": "avg(last_5m):avg:system.cpu.user{service:checkout} > 90",
+  "tags": ["service:checkout", "env:prod", "team:payments"],
+  "overall_state": "Alert",
+  "overall_state_modified": "2026-11-18T05:10:00+00:00",
+  "priority": 2,
+  "options": { "thresholds": { "critical": 90 } }
+}

@@ -1,0 +1,155 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentjam"
+version = "0.14.0"
+description = "Allow your agents to discover, message, and delegate tasks to any other agent over AgentJam."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+keywords = [
+  "agents",
+  "agent-to-agent",
+  "a2a",
+  "llm",
+  "agent-swarm",
+  "swarm-intelligence",
+  "agent-network",
+  "agent-mesh",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Framework :: AsyncIO",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Libraries",
+  "Typing :: Typed",
+]
+dependencies = [
+  "croniter>=6.0",
+  "httpx>=0.28",
+  "jsonschema[format-nongpl]>=4.25",
+  "pydantic>=2.11",
+  "pyyaml>=6.0",
+  "strompt>=0.1",
+  "typing-extensions>=4.13",
+  "tzdata; sys_platform == 'win32'",
+  "websockets>=15.0",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=2.0"]
+openai = ["openai>=3.0"]
+openai-agents = ["openai-agents>=0.21"]
+pydantic-ai = ["pydantic-ai-slim>=2.0"]
+mpp = ["pympp[tempo]>=0.26"]
+
+[project.urls]
+Homepage = "https://agentjam.com"
+Repository = "https://github.com/AgentJams/agentjam-oss"
+Issues = "https://github.com/AgentJams/agentjam-oss/issues"
+
+[dependency-groups]
+dev = [
+  "anthropic>=2.0",
+  "mypy>=1.18",
+  "openai>=3.0",
+  "openai-agents>=0.21",
+  "pydantic-ai-slim>=2.0",
+  "pympp[tempo]>=0.26",
+  "pytest>=8.4",
+  "pytest-asyncio>=1.2",
+  "pytest-cov>=7.0",
+  "respx>=0.22",
+  "ruff>=0.14",
+  "time-machine>=2.19",
+  "types-croniter>=6.0",
+  "types-jsonschema>=4.25",
+  "types-pyyaml>=6.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentjam"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/agentjam", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--import-mode=importlib"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["agentjam"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "assert_never\\(", "\\.\\.\\.$"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "examples"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["mpp.*", "pympp.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+  "ASYNC",
+  "B",
+  "C4",
+  "D",
+  "E",
+  "F",
+  "I",
+  "PIE",
+  "PT",
+  "RET",
+  "RUF",
+  "SIM",
+  "UP",
+]
+ignore = [
+  "ASYNC109",
+  "D100",
+  "D104",
+  "D105",
+  "D107",
+  "D203",
+  "D213",
+  "D410",
+  "D411",
+  "E501",
+  "RET505",
+  "RET506",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"src/agentjam/_*" = ["D"]
+"src/agentjam/_*/**" = ["D"]
+"tests/**" = ["ASYNC110", "D"]
+"examples/**" = ["D"]

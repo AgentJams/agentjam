@@ -1,0 +1,45 @@
+{
+  "name": "@agentjam/lib-testing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Test helpers: an in-memory MongoDB per test file, a sandbox held in memory, mock model usage, artifact readers, and checks of profile descriptions, skill files and built templates",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "typecheck": "tsc --noEmit -p tests",
+    "test": "vitest run"
+  },
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@agentjam/lib-harness": "workspace:*",
+    "mongodb-memory-server": "catalog:"
+  },
+  "peerDependencies": {
+    "@agentjam/sdk": "catalog:",
+    "ai": "catalog:",
+    "e2b": "catalog:",
+    "vitest": "catalog:"
+  },
+  "devDependencies": {
+    "@agentjam/lib-database": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "@types/node": "catalog:",
+    "ai": "catalog:",
+    "e2b": "catalog:",
+    "mongoose": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

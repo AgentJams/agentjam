@@ -1,0 +1,85 @@
+{
+  "data": [
+    {
+      "id": "AwAAAZOxR1bRwN2dTQAAABhBWk94UjFiUkFBQ0dqMWZwb3dPZ2JRQUE",
+      "type": "event",
+      "attributes": {
+        "timestamp": "2026-11-18T05:10:00.000Z",
+        "message": "%%%\nCPU usage is above 90% on checkout @webhook-agentjam-factory-ops\n%%%",
+        "tags": ["env:prod", "service:checkout", "monitor"],
+        "attributes": {
+          "title": "[Triggered on {service:checkout}] High CPU on checkout",
+          "status": "error",
+          "priority": "normal",
+          "evt": {
+            "id": "7790000000000000001",
+            "source_id": 36,
+            "type": "query_alert_monitor"
+          },
+          "monitor_id": 1234567,
+          "monitor": {
+            "id": 1234567,
+            "name": "High CPU on checkout",
+            "query": "avg(last_5m):avg:system.cpu.user{service:checkout} > 90",
+            "transition": {
+              "source_state": "OK",
+              "destination_state": "Alert",
+              "transition_type": "alert"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "AwAAAZOxR1bRwN2dTQAAABhBWk94UjFiUkFBQ0dqMWZwb3dPZ2JRQUI",
+      "type": "event",
+      "attributes": {
+        "timestamp": "2026-11-18T05:15:00.000Z",
+        "message": "%%%\nCPU usage is still above 90% on checkout\n%%%",
+        "tags": ["env:prod", "service:checkout", "monitor"],
+        "attributes": {
+          "title": "[Triggered on {service:checkout}] High CPU on checkout",
+          "status": "error",
+          "evt": { "id": "7790000000000000002" },
+          "monitor": {
+            "id": 1234567,
+            "name": "High CPU on checkout",
+            "transition": {
+              "source_state": "Alert",
+              "destination_state": "Alert",
+              "transition_type": "renotify"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "AwAAAZOxR1bRwN2dTQAAABhBWk94UjFiUkFBQ0dqMWZwb3dPZ2JRQUM",
+      "type": "event",
+      "attributes": {
+        "timestamp": "2026-11-18T05:20:00.000Z",
+        "message": "%%%\nCPU usage is back to normal on checkout\n%%%",
+        "tags": ["env:prod", "service:checkout", "monitor"],
+        "attributes": {
+          "title": "[Recovered on {service:checkout}] High CPU on checkout",
+          "status": "ok",
+          "evt": { "id": "7790000000000000003" },
+          "monitor": {
+            "id": 1234567,
+            "name": "High CPU on checkout",
+            "query": "avg(last_5m):avg:system.cpu.user{service:checkout} > 90",
+            "transition": {
+              "source_state": "Alert",
+              "destination_state": "OK",
+              "transition_type": "alert recovery"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "meta": { "page": { "after": "eyJhZnRlciI6IkF3QUFBWk94UjFiUiJ9" } },
+  "links": {
+    "next": "https://api.datadoghq.com/api/v2/events?page[cursor]=eyJhZnRlciI6IkF3QUFBWk94UjFiUiJ9"
+  }
+}

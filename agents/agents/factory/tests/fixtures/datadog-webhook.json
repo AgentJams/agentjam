@@ -1,0 +1,11 @@
+{
+  "eventId": "7790000000000000001",
+  "monitorId": "1234567",
+  "transition": "Triggered",
+  "title": "[Triggered on {service:checkout}] High CPU on checkout",
+  "message": "CPU usage is above 90% on checkout",
+  "date": "1794978600000",
+  "query": "avg(last_5m):avg:system.cpu.user{service:checkout} > 90",
+  "tags": "env:prod,service:checkout,monitor",
+  "url": "https://app.datadoghq.com/monitors/1234567"
+}

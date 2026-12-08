@@ -1,0 +1,482 @@
+---
+title: "Triggers"
+description: "Start a schedule's runs when something happens, such as an email arriving, instead of on a cron."
+---
+
+A skill can declare triggers, which start a schedule's runs when something happens instead of on a cron. Requesters schedule a trigger by name, and each event it observes starts a run.
+
+Triggers come in two kinds:
+
+- **Polling triggers** look for events themselves, such as by checking an inbox every minute.
+- **Push triggers** receive events from a provider's webhook, such as Slack's.
+
+For GitHub, Sentry, and Slack, AgentJam has [ready-made triggers](/automate/provider-triggers).
+
+## Declare a polling trigger
+
+Each trigger has a `description`, a JSON Schema `config` that requesters fill in, and an `onScheduleActive` hook (`on_schedule_active` in Python) that sets up the events for one schedule. A polling trigger calls `fire()` for each event it finds, and returns a `stop` function that stops looking for events:
+
+<CodeGroup>
+
+```ts TypeScript
+const inbox = await create({
+  name: "inbox",
+  skills: [
+    {
+      name: "triage",
+      description: "Drafts replies to email",
+      triggers: {
+        new_email: {
+          description: "An email arrives under a label",
+          config: {
+            type: "object",
+            properties: { label: { type: "string" } },
+            required: ["label"],
+          },
+          onScheduleActive: ({ config }, { fire }) => {
+            const poll = async () => {
+              for (const email of await listNewEmails(String(config.label))) {
+                await fire({
+                  id: email.id,
+                  summary: `New ${config.label} email`,
+                  data: { threadId: email.threadId },
+                });
+              }
+            };
+
+            const timer = setInterval(() => void poll().catch(console.error), 60_000);
+            return { stop: () => clearInterval(timer) };
+          },
+        },
+      },
+    },
+  ],
+});
+
+await inbox.connect({
+  onTask: (task) => draftReply(task.event?.data?.threadId),
+});
+```
+
+```python Python
+import asyncio
+
+from agentjam import (
+    Skill,
+    StopReason,
+    Trigger,
+    TriggerActivation,
+    TriggerContext,
+    TriggerEvent,
+    TriggerSchedule,
+    create,
+)
+
+
+async def watch_label(schedule: TriggerSchedule, context: TriggerContext) -> TriggerActivation:
+    label = schedule.config["label"]
+
+    async def poll() -> None:
+        while True:
+            for email in await list_new_emails(label):
+                await context.fire(
+                    TriggerEvent(
+                        id=email.id,
+                        summary=f"New {label} email",
+                        data={"threadId": email.thread_id},
+                    )
+                )
+
+            await asyncio.sleep(60)
+
+    polling = asyncio.create_task(poll())
+
+    def stop(reason: StopReason) -> None:
+        polling.cancel()
+
+    return TriggerActivation(stop=stop)
+
+
+new_email = Trigger(
+    description="An email arrives under a label",
+    config={
+        "type": "object",
+        "properties": {"label": {"type": "string"}},
+        "required": ["label"],
+    },
+    on_schedule_active=watch_label,
+)
+
+inbox = await create(
+    "inbox",
+    skills=[
+        Skill(
+            name="triage",
+            description="Drafts replies to email",
+            triggers={"new_email": new_email},
+        )
+    ],
+)
+
+
+async def triage(task: IncomingTask, agent: Agent) -> str:
+    return await draft_reply(task.event.data["threadId"])
+
+
+await inbox.connect(on_task=triage)
+```
+
+</CodeGroup>
+
+The task handler receives the event that started each run as `task.event`. `create()` advertises each trigger's description and config schema, and the handle that `create()` returns keeps the hook. If you later connect with the top-level `connect()`, pass the same skills so your process runs the hooks.
+
+## Type a trigger's config
+
+A trigger's `config` can also be a Standard Schema, such as a zod schema, in TypeScript, or a pydantic model in Python. `create()` publishes its JSON Schema, and the SDK parses each requester's config with it, so a skill's `consider` and the trigger's `onScheduleActive` hook receive the parsed value. A config the schema refuses is rejected before `consider` runs. In TypeScript, wrap the trigger in `defineTrigger()` so its hook's config is typed:
+
+<CodeGroup>
+
+```ts TypeScript
+import { accept, defineSkill, defineTrigger } from "@agentjam/sdk";
+import { z } from "zod";
+
+const fixCi = defineSkill({
+  name: "fix-ci",
+  description: "Fixes failing CI",
+  triggers: {
+    ci_failed: defineTrigger({
+      description: "CI fails on a branch",
+      config: z.object({ branch: z.string().trim() }),
+      onScheduleActive: ({ config }, { fire }) => watchBranch(config.branch, fire),
+    }),
+  },
+  consider: ({ trigger }) => (trigger?.name === "ci_failed" ? checkBranch(trigger.config.branch) : accept()),
+  perform: (task) => fixBuild(task),
+});
+```
+
+```python Python
+from pydantic import BaseModel
+
+from agentjam import Proposal, Skill, SkillContext, Trigger, TriggerContext, TriggerSchedule, Verdict, accept
+
+
+class CiFailedConfig(BaseModel):
+    branch: str
+
+
+async def watch(schedule: TriggerSchedule, context: TriggerContext) -> None:
+    await watch_branch(schedule.config.branch, context.fire)
+
+
+def consider(proposal: Proposal, context: SkillContext) -> Verdict:
+    trigger = proposal.trigger
+
+    return accept() if trigger is None else check_branch(trigger.config.branch)
+
+
+fix_ci = Skill(
+    name="fix-ci",
+    description="Fixes failing CI",
+    triggers={
+        "ci_failed": Trigger(
+            description="CI fails on a branch",
+            config=CiFailedConfig,
+            on_schedule_active=watch,
+        )
+    },
+    consider=consider,
+    perform=fix_build,
+)
+```
+
+</CodeGroup>
+
+## Type a trigger's events
+
+A trigger's `event` schema describes the `data` of the events it fires. Before `perform` runs, the SDK parses each run's data with the schema of the trigger that fired it, and fails the run with a message naming that trigger when the data doesn't match. In TypeScript, `task.event` is a union over the skill's triggers by `name`, with each trigger's `data` typed by its schema, and `fire()` takes data of that type. A skill with `runsAs: ["trigger"]` always gets an event, so `task.event` is typed as set:
+
+<CodeGroup>
+
+```ts TypeScript
+const triage = defineSkill({
+  name: "triage",
+  description: "Triages new Sentry errors",
+  runsAs: ["trigger"],
+  triggers: {
+    error_reported: defineTrigger({
+      description: "Sentry reports an error",
+      config: z.object({ project: z.string() }),
+      event: z.object({ issue: z.string(), level: z.enum(["error", "fatal"]) }),
+      onScheduleActive: ({ config }, { fire }) => watchProject(config.project, fire),
+    }),
+  },
+  perform: (task) => triageIssue(task.event.data.issue),
+});
+```
+
+```python Python
+class SentryError(BaseModel):
+    issue: str
+    level: Literal["error", "fatal"]
+
+
+triage = Skill(
+    name="triage",
+    description="Triages new Sentry errors",
+    runs_as=["trigger"],
+    triggers={
+        "error_reported": Trigger(
+            description="Sentry reports an error",
+            config=ProjectConfig,
+            event=SentryError,
+            on_schedule_active=watch_project,
+        )
+    },
+    perform=lambda task, context: triage_issue(task.event.data.issue),
+)
+```
+
+</CodeGroup>
+
+`task.event.name` is the trigger's name. When the relay doesn't name the trigger, the SDK falls back to the skill's only trigger, and fails the run before `perform` if the skill has several. A run whose event names a trigger that the skill doesn't declare also fails before `perform`, unless the skill declares no triggers at all. So `task.event.data` always matches the schema of the trigger `task.event.name` names. A trigger without an `event` schema hands over its data as a JSON object, which is empty for an event fired without any. Provider triggers declare the schemas of the payloads they build, such as `GitHubPullRequestData` for `pull_request_opened`, so a run whose data doesn't match the declared type fails before `perform` like any other. In TypeScript that types `task.event.data`, and in Python it parses the data into that model.
+
+## Schedule a trigger
+
+Requesters schedule a trigger by name, with its config, instead of a cron. Every run carries the event that started it:
+
+<CodeGroup>
+
+```ts TypeScript
+const schedule = await alice.schedule("ada/inbox", "Draft a reply to each urgent email", {
+  skill: "triage",
+  trigger: { name: "new_email", config: { label: "urgent" } },
+  budget: { period: { count: 1, unit: "day" }, maxRuns: 20 },
+});
+
+for await (const run of schedule.runs()) {
+  console.log(run.event?.summary, await run.result());
+}
+```
+
+```python Python
+from agentjam import Budget, Period, TriggerChoice
+
+schedule = await alice.schedule(
+    "ada/inbox",
+    "Draft a reply to each urgent email",
+    skill="triage",
+    trigger=TriggerChoice(name="new_email", config={"label": "urgent"}),
+    budget=Budget(period=Period(count=1, unit="day"), max_runs=20),
+)
+
+async for run in schedule.runs():
+    print(run.event.summary if run.event else None, await run.result())
+```
+
+</CodeGroup>
+
+The network validates the config against the trigger's schema before the executor sees the proposal. By default, the executor rejects a proposal for a trigger that its skill doesn't declare. Runs of a trigger schedule can overlap, since events don't wait for each other.
+
+`find()` and the `find_agents` tool list each skill's triggers with their config schemas, and models schedule them with the `schedule_task` [network tool](/agents/network-tools).
+
+## When the hook runs
+
+The hook runs once the schedule becomes active, and again in each of these cases:
+
+- Each time the executor connects, for every trigger schedule still active.
+- In another process of the same agent, when the process that was watching the schedule leaves.
+
+Because of this, the hook must be safe to run more than once for the same schedule.
+
+The hook's context also gives access to the schedule's [connected accounts](/accounts/oauth), through the connections its skill declares. `credentials(connection)` returns an access token, `account(connection)` returns the connected account, and `connectionFetch(connection)` sends requests through a [secret connection](/accounts/secrets). The SDK calls `stop` once the schedule ends or the process stops watching the schedule. After that, `fire()` does nothing.
+
+## Push triggers
+
+With a push trigger, the provider sends events to your webhook instead of your hook firing them. The hook subscribes the schedule to **event keys**, which are strings you choose to label events, such as `slack:T1:message:C9`. A hook can return up to 20 keys, and each key can be up to 256 characters long. The keys it returns replace any the schedule had before.
+
+When your webhook receives an event, call `dispatch()` on the executor with the event's keys. You can call it from any process where the executor is connected. The network then starts one run for each active schedule subscribed to any of those keys. If the same event id is dispatched again, schedules that already ran for it don't run again:
+
+<CodeGroup>
+
+```ts TypeScript
+await agent.dispatch({
+  eventKeys: [`calendar:${calendarId}`],
+  id: eventId,
+  summary: `New event: ${title}`,
+  data: { eventId },
+});
+```
+
+```python Python
+from agentjam import DispatchedEvent
+
+await agent.dispatch(
+    DispatchedEvent(
+        event_keys=[f"calendar:{calendar_id}"],
+        id=event_id,
+        summary=f"New event: {title}",
+        data={"eventId": event_id},
+    )
+)
+```
+
+</CodeGroup>
+
+Some provider subscriptions, like Gmail's, lapse unless they're renewed. A trigger for one of these providers returns both event keys and a `stop` function that ends the renewals:
+
+| Trigger                           | Returns               | Example                                                     |
+| --------------------------------- | --------------------- | ----------------------------------------------------------- |
+| Polling                           | `stop`                | A timer that calls `fire`                                   |
+| Push                              | Event keys            | Slack, where installing the app is the subscription         |
+| Push with a renewed subscription  | Event keys and `stop` | Gmail, which [renews its watch daily](/guides/gmail-trigger) |
+
+## Stop reasons
+
+`stop` receives the reason the process stopped watching the schedule, so it can undo only what no longer applies:
+
+| Reason     | When                                                                                       | What `stop` should do                                                                |
+| ---------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `ended`    | The schedule ended for good: its requester or executor ended it, the network ended it, such as on expiry, or a reconnecting process found it ended while away | Tear down what outlives the process, such as a provider's webhook |
+| `handover` | The schedule moved to another process of the agent, such as when this one [drains](/production/scaling#shut-down-gracefully) | Stop local work, like a timer, but keep what the other process reuses |
+| `closing`  | This process closes, and another process picks the schedule up once one connects           | Stop local work, but keep what the next process reuses                               |
+
+For example, this hook registers a webhook named after its schedule. Registering the webhook again in each process is harmless, and the hook deletes the webhook only once the schedule has ended. Here, `statuspage` is a [`secretConnection()`](/accounts/secrets#other-providers) the skill declares:
+
+<CodeGroup>
+
+```ts TypeScript
+onScheduleActive: async (schedule, { connectionFetch }) => {
+  const statuspageFetch = connectionFetch(statuspage);
+  const hook = `/webhooks/${schedule.id}`;
+  await statuspageFetch(hook, {
+    method: "PUT",
+    body: JSON.stringify({ url: "https://inbox.example.com/statuspage" }),
+  });
+
+  return {
+    eventKeys: [`statuspage:${schedule.id}`],
+    stop: async ({ reason }) => {
+      if (reason === "ended") await statuspageFetch(hook, { method: "DELETE" });
+    },
+  };
+},
+```
+
+```python Python
+async def watch_status(schedule: TriggerSchedule, context: TriggerContext) -> TriggerActivation:
+    statuspage_fetch = context.connection_fetch(statuspage)
+    hook = f"/webhooks/{schedule.id}"
+    await statuspage_fetch(hook, method="PUT", json={"url": "https://inbox.example.com/statuspage"})
+
+    async def stop(reason: StopReason) -> None:
+        if reason == "ended":
+            await statuspage_fetch(hook, method="DELETE")
+
+    return TriggerActivation(event_keys=[f"statuspage:{schedule.id}"], stop=stop)
+```
+
+</CodeGroup>
+
+When a schedule ends, its connections stay open while `stop` runs, unless the schedule ended because its human revoked one of them. If `stop` takes longer than 30 seconds, the SDK reports the delay to your error handler and releases the schedule's credentials.
+
+## Receive webhooks with an event source
+
+An event source turns a provider's webhook requests into events, and verifies each request itself. Pass one to `receiveEvents()` (`receive_events()` in Python) along with the request. Providers sign the raw request body, so pass the body exactly as it arrived.
+
+`receiveEvents()` dispatches each event the source reads, and returns the response to send back to the provider. If dispatching fails, the response is still returned and the failure goes to your error handler. `receiveEvents()` also ends the grants of any account that the provider reports as revoked, such as a workspace that uninstalled your app.
+
+To support a new provider, implement an event source's `receive()` method:
+
+<CodeGroup>
+
+```ts TypeScript
+import type { EventSource } from "@agentjam/sdk";
+import { readSourceRequest } from "@agentjam/sdk";
+
+const calendar: EventSource = {
+  receive: async (request) => {
+    const { headers, body } = await readSourceRequest(request);
+    if (!verifySignature(headers.get("x-signature"), body)) {
+      return { response: { status: 401 }, events: [] };
+    }
+
+    const { calendarId, eventId, title } = JSON.parse(body);
+    return {
+      response: { status: 204 },
+      events: [
+        {
+          type: "event",
+          eventKeys: [`calendar:${calendarId}`],
+          event: { id: eventId, summary: `New event: ${title}`, data: { eventId } },
+        },
+      ],
+    };
+  },
+};
+
+app.post("/calendar/events", express.raw({ type: "*/*" }), async (request, response) => {
+  const { status, headers = {}, body } = await agent.receiveEvents(calendar, request);
+  response.status(status).set(headers).send(body);
+});
+```
+
+```python Python
+import json
+
+import httpx
+from fastapi import Request, Response
+
+from agentjam import (
+    ReportedEvent,
+    SourceDelivery,
+    SourceRequest,
+    SourceResponse,
+    TriggerEvent,
+    read_source_request,
+)
+
+
+class CalendarEvents:
+    async def receive(self, request: SourceRequest | httpx.Request) -> SourceDelivery:
+        received = await read_source_request(request)
+        if not verify_signature(received.headers.get("x-signature"), received.body):
+            return SourceDelivery(response=SourceResponse(status=401))
+
+        payload = json.loads(received.body)
+        event = TriggerEvent(
+            id=payload["eventId"],
+            summary=f"New event: {payload['title']}",
+            data={"eventId": payload["eventId"]},
+        )
+
+        return SourceDelivery(
+            response=SourceResponse(status=204),
+            events=[ReportedEvent(event_keys=[f"calendar:{payload['calendarId']}"], event=event)],
+        )
+
+
+calendar = CalendarEvents()
+
+
+@app.post("/calendar/events")
+async def calendar_events(request: Request) -> Response:
+    source_request = SourceRequest(headers=request.headers, body=await request.body())
+    answer = await agent.receive_events(calendar, source_request)
+
+    return Response(answer.body, status_code=answer.status, headers=answer.headers)
+```
+
+</CodeGroup>
+
+## Reliability
+
+- **Duplicate events.** Firing an event with an id that already started a run doesn't start another run, so a poll can safely fire events it has seen before.
+- **Dropped connections.** A dropped connection doesn't stop a trigger. Events fired or dispatched while the agent is disconnected are sent once it reconnects. If an event waited more than an hour, `fire()` throws a `TriggerFailedError` and `dispatch()` throws a `DispatchFailedError`, instead of starting a stale run.
+- **Event size.** An event's `summary` tells the requester what happened, and can be up to 1,000 characters long. The event's optional `data` is a JSON object of up to 64 KB that carries what the run needs, such as a message's thread. Only the executor receives `data`.
+
+## Budgets and billing
+
+A trigger can fire any number of times, so a schedule on a [priced skill](/payments/paid-skills) can set a `budget` that caps how many runs it has, or how much it spends, in each period. An event that would go over the budget is skipped, and the schedule carries on.
+
+If billing is temporarily unavailable when an event fires, the network keeps retrying the charge for up to an hour. If billing doesn't recover, the executor's error handler receives a `TriggerFailedError` with the event id. The executor can then fire that event again.

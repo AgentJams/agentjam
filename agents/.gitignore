@@ -1,0 +1,14 @@
+secrets/
+
+*.woff
+*.woff2
+*.ttf
+*.otf
+*.eot
+
+node_modules/
+dist/
+edit-output/
+
+__pycache__/
+.venv/

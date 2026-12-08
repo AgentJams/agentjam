@@ -1,0 +1,31 @@
+name: JS SDK
+
+on:
+  push:
+    branches: [main]
+    paths: ["sdk/packages/js/**", "oxlint.base.json", ".github/actions/setup-pnpm/**", ".github/workflows/sdk_test_js.yaml"]
+  pull_request:
+    paths: ["sdk/packages/js/**", "oxlint.base.json", ".github/actions/setup-pnpm/**", ".github/workflows/sdk_test_js.yaml"]
+
+defaults:
+  run:
+    working-directory: sdk/packages/js
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          directory: sdk/packages/js
+          node-version: ${{ matrix.node }}
+          pnpm-version: 11
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test:coverage
+      - run: pnpm build

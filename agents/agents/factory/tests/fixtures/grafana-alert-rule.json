@@ -1,0 +1,30 @@
+{
+  "uid": "fe1abc2de3",
+  "orgID": 1,
+  "folderUID": "checkout",
+  "ruleGroup": "latency",
+  "title": "Checkout latency high",
+  "condition": "C",
+  "data": [
+    {
+      "refId": "A",
+      "relativeTimeRange": { "from": 600, "to": 0 },
+      "datasourceUid": "prometheus-main",
+      "model": {
+        "refId": "A",
+        "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service=\"checkout\"}[5m])))"
+      }
+    },
+    {
+      "refId": "C",
+      "datasourceUid": "__expr__",
+      "model": { "refId": "C", "type": "threshold", "expression": "A" }
+    }
+  ],
+  "updated": "2026-11-01T10:00:00Z",
+  "noDataState": "NoData",
+  "execErrState": "Error",
+  "for": "5m",
+  "labels": { "severity": "warning" },
+  "annotations": { "summary": "p99 latency is above 2s" }
+}

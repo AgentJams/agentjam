@@ -1,0 +1,46 @@
+{
+  "name": "@agentjam/lib-traces",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Every model step, tool call and error of an agent's tasks, kept in the agent's own MongoDB for 30 days, and the conversation a follow-up restores from them",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "typecheck": "tsc --noEmit -p tests",
+    "test": "vitest run"
+  },
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@agentjam/lib-database": "workspace:*"
+  },
+  "peerDependencies": {
+    "@agentjam/sdk": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "ai": "catalog:",
+    "mongoose": "catalog:"
+  },
+  "devDependencies": {
+    "@agentjam/lib-testing": "workspace:*",
+    "@agentjam/sdk": "catalog:",
+    "@ai-sdk/provider": "catalog:",
+    "@typegoose/typegoose": "catalog:",
+    "@types/node": "catalog:",
+    "ai": "catalog:",
+    "e2b": "catalog:",
+    "mongoose": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

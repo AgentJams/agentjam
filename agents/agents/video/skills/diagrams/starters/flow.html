@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=__WIDTH__, height=__HEIGHT__" />
+    <link rel="stylesheet" href="studio/fonts.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <script src="studio/gsap/gsap.min.js"></script>
+    <script src="kit.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; background: #000; }
+      #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; font-family: var(--font-body); font-synthesis: none; color: var(--ink); }
+      .footage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .layer { position: absolute; inset: 0; }
+      #plate { z-index: 0; }
+      #front { z-index: 30; }
+      #cover { position: absolute; inset: 0; background: var(--surface); }
+      #heading { position: absolute; left: var(--safe); right: var(--safe); top: 13%; font-family: var(--font-display); font-weight: 800; font-size: 84px; line-height: 1.05; letter-spacing: -0.01em; }
+      #flow { position: absolute; left: var(--safe); right: var(--safe); top: 38%; height: 34%; display: flex; align-items: stretch; }
+      .node { position: relative; flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 30px 34px; border-radius: 26px; border: 3px solid color-mix(in srgb, var(--ink) 22%, transparent); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+      .node b { font-family: var(--font-display); font-weight: 800; font-size: 52px; line-height: 1.05; }
+      .node span { font-size: 32px; line-height: 1.25; color: color-mix(in srgb, var(--ink) 72%, transparent); }
+      .node .ring { position: absolute; inset: -3px; border-radius: 26px; border: 4px solid var(--accent); }
+      .edge { flex: 0 0 110px; align-self: center; height: 40px; overflow: visible; }
+      .edge path { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="__ID__" data-start="0" data-duration="__DURATION__" data-width="__WIDTH__" data-height="__HEIGHT__">
+      <video id="plate" class="clip footage" src="plate.mp4" data-start="0" data-duration="__DURATION__" data-media-start="0" data-track-index="0" muted playsinline></video>
+      <div id="front" class="layer">
+        <div id="cover">
+          <h1 id="heading">Write the heading here</h1>
+          <div id="flow"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+
+      const WORDS = __WORDS__;
+      const DURATION = __DURATION__;
+      const NODES = [
+        { title: "First step", note: "What happens here" },
+        { title: "Second step", note: "What happens next" },
+        { title: "Third step", note: "Where it ends up" },
+      ];
+      const REST = 0.4;
+      const tl = gsap.timeline({ paused: true });
+
+      const flow = document.querySelector("#flow");
+      const nodes = NODES.map(({ title, note }, index) => {
+        const node = document.createElement("div");
+        const name = document.createElement("b");
+        const detail = document.createElement("span");
+        const ring = document.createElement("div");
+
+        node.className = "node";
+        ring.className = "ring";
+        name.textContent = title;
+        detail.textContent = note;
+        node.append(name, detail, ring);
+
+        if (index > 0) flow.insertAdjacentHTML("beforeend", '<svg class="edge" viewBox="0 0 110 40"><path d="M 16 20 H 92 M 76 6 L 94 20 L 76 34" /></svg>');
+
+        flow.append(node);
+
+        return node;
+      });
+      const edges = gsap.utils.toArray(".edge path");
+      const rings = nodes.map((node) => node.querySelector(".ring"));
+
+      const lands = kit.landings(WORDS, NODES.map(({ title }) => title), { from: 1.1, stagger: 0.9 });
+      const leaves = DURATION - 0.45;
+
+      tl.fromTo("#cover", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.5, ease: "power3.inOut" }, 0);
+      tl.fromTo("#heading", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.35);
+      tl.set(rings, { opacity: 0 }, 0);
+
+      nodes.forEach((node, index) => {
+        const at = lands[index];
+
+        if (index > 0) kit.draw(tl, edges[index - 1], { at: Math.max(0, at - 0.35), duration: 0.4 });
+
+        tl.fromTo(node, { opacity: 0, scale: 0.86 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.5)" }, at);
+        tl.to(rings[index], { opacity: 1, duration: 0.2, ease: "power2.out" }, at);
+
+        if (index > 0) {
+          tl.to(nodes[index - 1], { opacity: REST, duration: 0.3, ease: "power2.out" }, at);
+          tl.to(rings[index - 1], { opacity: 0, duration: 0.2, ease: "power2.out" }, at);
+        }
+      });
+
+      tl.to(nodes, { opacity: 1, duration: 0.35, ease: "power2.out" }, Math.min(leaves - 0.8, lands[lands.length - 1] + 1.2));
+      tl.to("#cover", { clipPath: "inset(0% 0% 100% 0%)", duration: 0.45, ease: "power3.inOut" }, leaves);
+
+      window.__timelines["__ID__"] = tl;
+    </script>
+  </body>
+</html>

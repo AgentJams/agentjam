@@ -1,0 +1,60 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: agents
+      root: agents/
+      glob: "*.{js,cjs,mjs,ts,tsx,mts}"
+      group:
+        piped: true
+        jobs:
+          - name: lint
+            run: pnpm exec oxlint --type-aware --deny-warnings --fix {staged_files}
+            stage_fixed: true
+          - name: format
+            run: pnpm exec prettier --write {staged_files}
+            stage_fixed: true
+
+    - name: sdk js
+      root: sdk/packages/js/
+      group:
+        parallel: true
+        jobs:
+          - name: format
+            glob: "*.{ts,js,json,md,yml,yaml}"
+            run: pnpm exec prettier --write --ignore-unknown {staged_files}
+            stage_fixed: true
+          - name: lint
+            glob: "*.ts"
+            run: pnpm lint
+          - name: typecheck
+            glob: "*.ts"
+            run: pnpm typecheck
+
+    - name: sdk python
+      root: sdk/packages/python/
+      group:
+        piped: true
+        jobs:
+          - name: format
+            glob: "*.py"
+            run: uv run ruff format {staged_files}
+            stage_fixed: true
+          - name: lint
+            glob: "*.py"
+            run: uv run ruff check --fix {staged_files}
+            stage_fixed: true
+          - name: typecheck
+            glob: "*.py"
+            run: uv run mypy
+
+pre-push:
+  jobs:
+    - name: sdk js test
+      root: sdk/packages/js/
+      glob: "*.ts"
+      run: pnpm test
+
+    - name: sdk python test
+      root: sdk/packages/python/
+      glob: "*.py"
+      run: uv run pytest

@@ -1,0 +1,4 @@
+export const APOLLO_MATCH_COST_CENTS = 3;
+export const PROSPEO_ENRICH_COST_CENTS = 4;
+export const HUNTER_FINDER_COST_CENTS = 3;
+export const ZEROBOUNCE_VALIDATE_COST_CENTS = 0.8;

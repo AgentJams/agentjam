@@ -1,0 +1,181 @@
+{
+  "name": "@agentjam/sdk",
+  "version": "0.18.0",
+  "description": "Allow your agents to discover, message, and delegate tasks to any other agent over AgentJam.",
+  "homepage": "https://agentjam.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AgentJams/agentjam-oss.git",
+    "directory": "sdk/packages/js"
+  },
+  "bugs": "https://github.com/AgentJams/agentjam-oss/issues",
+  "keywords": [
+    "agents",
+    "agent-to-agent",
+    "a2a",
+    "llm",
+    "agent-swarm",
+    "swarm-intelligence",
+    "agent-network",
+    "agent-mesh"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "bin": {
+    "agentjam": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./ai": {
+      "types": "./dist/adapters/ai.d.ts",
+      "import": "./dist/adapters/ai.js"
+    },
+    "./anthropic": {
+      "types": "./dist/adapters/anthropic.d.ts",
+      "import": "./dist/adapters/anthropic.js"
+    },
+    "./atlassian": {
+      "types": "./dist/platforms/atlassian.d.ts",
+      "import": "./dist/platforms/atlassian.js"
+    },
+    "./datadog": {
+      "types": "./dist/platforms/datadog.d.ts",
+      "import": "./dist/platforms/datadog.js"
+    },
+    "./discord": {
+      "types": "./dist/platforms/discord.d.ts",
+      "import": "./dist/platforms/discord.js"
+    },
+    "./github": {
+      "types": "./dist/platforms/github.d.ts",
+      "import": "./dist/platforms/github.js"
+    },
+    "./google": {
+      "types": "./dist/platforms/google.d.ts",
+      "import": "./dist/platforms/google.js"
+    },
+    "./grafana": {
+      "types": "./dist/platforms/grafana.d.ts",
+      "import": "./dist/platforms/grafana.js"
+    },
+    "./microsoft": {
+      "types": "./dist/platforms/microsoft.d.ts",
+      "import": "./dist/platforms/microsoft.js"
+    },
+    "./mpp": {
+      "types": "./dist/mpp.d.ts",
+      "import": "./dist/mpp.js"
+    },
+    "./oauth": {
+      "types": "./dist/oauth.d.ts",
+      "import": "./dist/oauth.js"
+    },
+    "./openai": {
+      "types": "./dist/adapters/openai.d.ts",
+      "import": "./dist/adapters/openai.js"
+    },
+    "./openai-agents": {
+      "types": "./dist/adapters/openaiAgents.d.ts",
+      "import": "./dist/adapters/openaiAgents.js"
+    },
+    "./pagerduty": {
+      "types": "./dist/platforms/pagerduty.d.ts",
+      "import": "./dist/platforms/pagerduty.js"
+    },
+    "./posthog": {
+      "types": "./dist/platforms/posthog.d.ts",
+      "import": "./dist/platforms/posthog.js"
+    },
+    "./sentry": {
+      "types": "./dist/platforms/sentry.d.ts",
+      "import": "./dist/platforms/sentry.js"
+    },
+    "./skills": {
+      "types": "./dist/skills.d.ts",
+      "import": "./dist/skills.js"
+    },
+    "./slack": {
+      "types": "./dist/platforms/slack.d.ts",
+      "import": "./dist/platforms/slack.js"
+    },
+    "./splunk": {
+      "types": "./dist/platforms/splunk.d.ts",
+      "import": "./dist/platforms/splunk.js"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepublishOnly": "pnpm run build",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.20.0",
+      "onFail": "download"
+    }
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "croner": "^11.0.1",
+    "ws": "^8.22.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": ">=1.0.0",
+    "@openai/agents": ">=0.21.0",
+    "ai": ">=7.0.0",
+    "mppx": ">=0.17.0",
+    "openai": ">=7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
+    "@openai/agents": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    },
+    "mppx": {
+      "optional": true
+    },
+    "openai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
+    "@openai/agents": "^0.21.0",
+    "@types/node": "^26.6.5",
+    "@types/ws": "^8.18.2",
+    "@vitest/coverage-v8": "^5.0.5",
+    "ai": "^7.0.155",
+    "mppx": "^0.17.0",
+    "openai": "^7.45.1",
+    "oxlint": "^1.90.0",
+    "oxlint-tsgolint": "^7.0.2005",
+    "prettier": "^3.9.10",
+    "prettier-plugin-organize-imports": "^4.3.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=__WIDTH__, height=__HEIGHT__" />
+    <link rel="stylesheet" href="studio/fonts.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <script src="studio/gsap/gsap.min.js"></script>
+    <script src="kit.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; background: #000; }
+      #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; font-family: var(--font-body); font-synthesis: none; color: var(--ink); }
+      .footage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .layer { position: absolute; inset: 0; }
+      #plate { z-index: 0; }
+      #behind { z-index: 10; }
+      #subject { z-index: 20; }
+      #front { z-index: 30; }
+      #dim { position: absolute; inset: 0; background: var(--surface); }
+      #title { position: absolute; left: 0; right: 0; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; font-family: var(--font-display); font-weight: 900; text-transform: uppercase; letter-spacing: -0.01em; }
+      .line { white-space: nowrap; line-height: 0.96; }
+      .line .hot { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="__ID__" data-start="0" data-duration="__DURATION__" data-width="__WIDTH__" data-height="__HEIGHT__">
+      <video id="plate" class="clip footage" src="plate.mp4" data-start="0" data-duration="__DURATION__" data-media-start="0" data-track-index="0" muted playsinline></video>
+      <div id="behind" class="layer">
+        <div id="dim"></div>
+        <div id="title">
+          <div class="line">Write the</div>
+          <div class="line">title here</div>
+        </div>
+      </div>
+      <div id="subject" class="layer" data-layout-allow-occlusion>
+        <video id="cutout" class="clip footage" src="cutout.webm" data-start="0" data-duration="__DURATION__" data-media-start="0" data-track-index="1" data-layout-allow-occlusion muted playsinline></video>
+      </div>
+      <div id="front" class="layer"></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+
+      const WORDS = __WORDS__;
+      const FACE = __FACE__;
+      const DURATION = __DURATION__;
+      const FRAME = { width: __WIDTH__, height: __HEIGHT__ };
+      const HOT_WORDS = [];
+      const DIM = 0.38;
+      const tl = gsap.timeline({ paused: true });
+
+      const lines = gsap.utils.toArray(".line");
+      const lineHeight = FRAME.height * 0.27;
+      const highest = FRAME.height * 0.04 + (lines.length * lineHeight) / 2;
+      const centre = Math.max(highest, FACE ? FACE.y + FACE.h * 0.6 : FRAME.height * 0.42);
+
+      lines.forEach((line) => kit.fit(line, { maxWidth: FRAME.width * 0.9, maxHeight: lineHeight, min: 80, max: 460 }));
+      document.querySelector("#title").style.top = `${centre}px`;
+
+      const words = lines.flatMap((line) => kit.splitWords(line, { mask: false }));
+      const lands = kit.landings(WORDS, words.map((word) => word.textContent), { from: 0.25, stagger: 0.12 });
+      const leaves = DURATION - 0.45;
+
+      words.filter((word) => HOT_WORDS.includes(word.textContent.toLowerCase())).forEach((word) => word.classList.add("hot"));
+
+      tl.fromTo("#dim", { opacity: 0 }, { opacity: DIM, duration: 0.5, ease: "power2.out" }, Math.max(0, lands[0] - 0.2));
+      words.forEach((word, index) =>
+        tl.fromTo(
+          word,
+          { opacity: 0, yPercent: 38, filter: "blur(14px)" },
+          { opacity: 1, yPercent: 0, filter: "blur(0px)", duration: 0.6, ease: "expo.out" },
+          lands[index],
+        ),
+      );
+      tl.to(words, { opacity: 0, filter: "blur(10px)", duration: 0.28, ease: "power2.in", stagger: 0.03 }, leaves - 0.1);
+      tl.to("#dim", { opacity: 0, duration: 0.35, ease: "power2.inOut" }, leaves);
+
+      window.__timelines["__ID__"] = tl;
+    </script>
+  </body>
+</html>

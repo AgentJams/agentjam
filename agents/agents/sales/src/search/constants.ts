@@ -1,0 +1,1 @@
+export const SEARCH_TEXT_MAX_CHARACTERS = 1500;

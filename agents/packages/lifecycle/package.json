@@ -1,0 +1,33 @@
+{
+  "name": "@agentjam/lib-lifecycle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Graceful shutdown, draining an agent's session before it closes, and the health endpoint the host polls",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "typecheck": "tsc --noEmit -p tests",
+    "test": "vitest run"
+  },
+  "author": "AgentJam Team",
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "@agentjam/sdk": "catalog:"
+  },
+  "devDependencies": {
+    "@agentjam/sdk": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,38 @@
+import { configDefaults, defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    exclude: [...configDefaults.exclude, "tests/live/**", "tests/sandboxes/**"],
+    restoreMocks: true,
+    unstubEnvs: true,
+    unstubGlobals: true,
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+    env: {
+      OPENAI_API_KEY: "test-openai-key",
+      ANTHROPIC_API_KEY: "",
+      GITHUB_CLIENT_ID: "client-id",
+      GITHUB_CLIENT_SECRET: "client-secret",
+      GITHUB_REDIRECT_URI: "https://factory.example.com/callback",
+      ATLASSIAN_CLIENT_ID: "atlassian-client-id",
+      ATLASSIAN_CLIENT_SECRET: "atlassian-client-secret",
+      ATLASSIAN_REDIRECT_URI: "https://factory.example.com/atlassian/callback",
+      SENTRY_CLIENT_ID: "sentry-client-id",
+      SENTRY_CLIENT_SECRET: "sentry-client-secret",
+      SENTRY_REDIRECT_URI: "https://factory.example.com/sentry/callback",
+      PAGERDUTY_CLIENT_ID: "pagerduty-client-id",
+      PAGERDUTY_CLIENT_SECRET: "pagerduty-client-secret",
+      PAGERDUTY_REDIRECT_URI: "https://factory.example.com/pagerduty/callback",
+      GITHUB_APP_CLIENT_ID: "github-app-client-id",
+      GITHUB_APP_CLIENT_SECRET: "github-app-client-secret",
+      GITHUB_APP_REDIRECT_URI: "https://coder.example.com/github/callback",
+      GOOGLE_CLIENT_ID: "google-client-id",
+      GOOGLE_CLIENT_SECRET: "google-client-secret",
+      GOOGLE_REDIRECT_URI: "https://mail.example.com/oauth/callback",
+      MICROSOFT_CLIENT_ID: "microsoft-client-id",
+      MICROSOFT_CLIENT_SECRET: "microsoft-client-secret",
+      MICROSOFT_REDIRECT_URI: "https://mail.example.com/oauth/callback",
+      EXA_API_KEY: "test-exa-key",
+    },
+  },
+});

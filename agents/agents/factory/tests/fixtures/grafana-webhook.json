@@ -1,0 +1,57 @@
+{
+  "receiver": "agentjam-factory-ops",
+  "status": "firing",
+  "orgId": 1,
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "CheckoutLatencyHigh",
+        "grafana_folder": "Checkout",
+        "service": "checkout",
+        "severity": "Warning"
+      },
+      "annotations": {
+        "summary": "p99 latency is above 2s",
+        "description": "Checkout's p99 latency has been above 2s for 5 minutes."
+      },
+      "startsAt": "2026-11-18T05:12:30.123456789Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://acme.grafana.net/alerting/grafana/fe1abc2de3/view?orgId=1",
+      "fingerprint": "a1b2c3d4e5f60718",
+      "silenceURL": "https://acme.grafana.net/alerting/silence/new?alertmanager=grafana&matcher=alertname%3DCheckoutLatencyHigh",
+      "dashboardURL": "",
+      "panelURL": "",
+      "values": { "A": 2.4, "C": 1 },
+      "valueString": "[ var='A' labels={service=checkout} value=2.4 ], [ var='C' labels={service=checkout} value=1 ]"
+    },
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "CheckoutErrorsHigh",
+        "grafana_folder": "Checkout",
+        "service": "checkout"
+      },
+      "annotations": { "summary": "5xx rate is above 1%" },
+      "startsAt": "2026-11-18T04:00:00Z",
+      "endsAt": "2026-11-18T05:20:00Z",
+      "generatorURL": "https://acme.grafana.net/alerting/grafana/ab9cd8ef7g/view?orgId=1",
+      "fingerprint": "0f1e2d3c4b5a6978",
+      "silenceURL": "https://acme.grafana.net/alerting/silence/new?alertmanager=grafana&matcher=alertname%3DCheckoutErrorsHigh",
+      "dashboardURL": "",
+      "panelURL": "",
+      "values": { "A": 0.4, "C": 0 },
+      "valueString": "[ var='A' labels={service=checkout} value=0.4 ], [ var='C' labels={service=checkout} value=0 ]"
+    }
+  ],
+  "groupLabels": { "grafana_folder": "Checkout" },
+  "commonLabels": { "grafana_folder": "Checkout", "service": "checkout" },
+  "commonAnnotations": {},
+  "externalURL": "https://acme.grafana.net/",
+  "version": "1",
+  "groupKey": "{}/{}:{grafana_folder=\"Checkout\"}",
+  "truncatedAlerts": 0,
+  "title": "[FIRING:1, RESOLVED:1] Checkout",
+  "state": "alerting",
+  "message": "**Firing**\n\nValue: A=2.4, C=1\nLabels:\n - alertname = CheckoutLatencyHigh\n"
+}

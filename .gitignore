@@ -1,0 +1,5 @@
+.DS_Store
+.env
+.env.*
+lefthook-local.yml
+mise.local.toml

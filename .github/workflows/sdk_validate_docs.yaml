@@ -1,0 +1,23 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths: ["sdk/docs/**", ".github/workflows/sdk_validate_docs.yaml"]
+  pull_request:
+    paths: ["sdk/docs/**", ".github/workflows/sdk_validate_docs.yaml"]
+
+defaults:
+  run:
+    working-directory: sdk/docs
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx -y mint@latest validate
+      - run: npx -y mint@latest broken-links --check-anchors

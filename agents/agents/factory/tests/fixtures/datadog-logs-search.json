@@ -1,0 +1,34 @@
+{
+  "data": [
+    {
+      "id": "AwAAAZqV8nwRmFvKDQAAABhBWnFWOG53UkFBQ0w0WlFJQVJ5eUFBQUEAAAAkMDE5YTk1ZjItN2MxZS03ZDNhLTliMGUtNWYxYzJkM2U0YTViAAAAAQ",
+      "type": "log",
+      "attributes": {
+        "timestamp": "2026-11-18T05:59:58.123Z",
+        "status": "error",
+        "service": "checkout",
+        "host": "i-0a1b2c3d4e5f67890",
+        "message": "payment provider timed out after 30000ms",
+        "tags": ["env:prod", "service:checkout", "version:2026.11.17"],
+        "attributes": {
+          "dd": {
+            "trace_id": "5466219327465375542",
+            "span_id": "1178237486722330007"
+          },
+          "trace_id": "5466219327465375542",
+          "order": { "id": "8812" },
+          "http": { "status_code": 504 }
+        }
+      }
+    }
+  ],
+  "links": {
+    "next": "https://api.datadoghq.com/api/v2/logs/events?filter%5Bquery%5D=service%3Acheckout&page%5Bcursor%5D=eyJhZnRlciI6IkF3QUFBWnFWOG53Uk1GdktEUUFBQUJoQldu"
+  },
+  "meta": {
+    "elapsed": 142,
+    "page": { "after": "eyJhZnRlciI6IkF3QUFBWnFWOG53Uk1GdktEUUFBQUJoQldu" },
+    "request_id": "pddv1ChZYWHZfbmdnM1R3eWJkYnAyNUJtYVFnIi0KHQ",
+    "status": "done"
+  }
+}

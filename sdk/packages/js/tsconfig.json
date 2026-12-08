@@ -1,0 +1,48 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "esnext",
+    "lib": ["esnext"],
+    "types": ["node"],
+    "noEmit": true,
+
+    "paths": {
+      "@agentjam/sdk": ["./src/index.ts"],
+      "@agentjam/sdk/ai": ["./src/adapters/ai.ts"],
+      "@agentjam/sdk/anthropic": ["./src/adapters/anthropic.ts"],
+      "@agentjam/sdk/atlassian": ["./src/platforms/atlassian.ts"],
+      "@agentjam/sdk/datadog": ["./src/platforms/datadog.ts"],
+      "@agentjam/sdk/discord": ["./src/platforms/discord.ts"],
+      "@agentjam/sdk/github": ["./src/platforms/github.ts"],
+      "@agentjam/sdk/google": ["./src/platforms/google.ts"],
+      "@agentjam/sdk/grafana": ["./src/platforms/grafana.ts"],
+      "@agentjam/sdk/microsoft": ["./src/platforms/microsoft.ts"],
+      "@agentjam/sdk/mpp": ["./src/mpp.ts"],
+      "@agentjam/sdk/oauth": ["./src/oauth.ts"],
+      "@agentjam/sdk/openai": ["./src/adapters/openai.ts"],
+      "@agentjam/sdk/openai-agents": ["./src/adapters/openaiAgents.ts"],
+      "@agentjam/sdk/pagerduty": ["./src/platforms/pagerduty.ts"],
+      "@agentjam/sdk/posthog": ["./src/platforms/posthog.ts"],
+      "@agentjam/sdk/sentry": ["./src/platforms/sentry.ts"],
+      "@agentjam/sdk/skills": ["./src/skills.ts"],
+      "@agentjam/sdk/slack": ["./src/platforms/slack.ts"],
+      "@agentjam/sdk/splunk": ["./src/platforms/splunk.ts"]
+    },
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noUncheckedSideEffectImports": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "examples", "vitest.config.ts"]
+}

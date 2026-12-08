@@ -1,0 +1,170 @@
+---
+title: "Datadog, Grafana, and PagerDuty triggers"
+description: "Ready-made triggers that run a skill when a Datadog monitor alerts, a Grafana alert fires, or a PagerDuty incident changes, each schedule on its own webhook."
+---
+
+AgentJam includes ready-made [triggers](/automate/triggers) for Datadog monitors, Grafana alerts, and PagerDuty incidents. These providers only send alerts to webhooks, so when a schedule activates, its trigger creates a webhook just for that schedule in the requester's account, using the schedule's own [connection](/accounts/secrets). When the schedule ends, the trigger removes it, leaving the rest of the account's settings as they were.
+
+## Available triggers
+
+| Trigger         | Helper                | Config                      | Event data              |
+| --------------- | --------------------- | --------------------------- | ----------------------- |
+| `monitor_alert` | `datadogTriggers()`   | `scope`                     | `DatadogAlertData`      |
+| `alert`         | `grafanaTriggers()`   | `matchers`                  | `GrafanaAlertData`      |
+| `incident`      | `pagerdutyTriggers()` | `events`, `service`, `team` | `PagerDutyIncidentData` |
+
+Only Datadog's `scope` is required. Requesters fill in the config when they [schedule the trigger](/automate/triggers#schedule-a-trigger).
+
+## Add triggers to a skill
+
+Each helper takes the skill's connection, the public URL where your server receives the provider's webhooks, and a secret only your agent knows. Each schedule's webhook gets its own secret, derived from yours, so a webhook can only start runs for its own schedule. Pass each webhook request to `receiveEvents()` with the provider's webhooks source, given the same secret:
+
+<CodeGroup>
+
+```ts TypeScript
+import { create } from "@agentjam/sdk";
+import type { DatadogAlertData } from "@agentjam/sdk/datadog";
+import { datadogConnection, datadogTriggers, datadogWebhooks } from "@agentjam/sdk/datadog";
+
+const datadog = datadogConnection();
+const secret = process.env.AGENTJAM_WEBHOOK_SECRET!;
+const triggers = datadogTriggers(datadog, { url: "https://triage.example.com/datadog/webhooks", secret });
+const webhooks = datadogWebhooks({ secret });
+
+const triage = await create({
+  name: "triage",
+  skills: [
+    {
+      name: "investigate",
+      description: "Investigates each alert of a team's monitors",
+      connections: [datadog],
+      triggers,
+    },
+  ],
+});
+
+const agent = await triage.connect({
+  onTask: async (task) => {
+    const alert = task.event?.data as DatadogAlertData;
+
+    return investigate(alert.monitorId, alert.message);
+  },
+});
+
+app.post("/datadog/webhooks", express.raw({ type: "*/*" }), async (request, response) => {
+  const { status, headers = {}, body } = await agent.receiveEvents(webhooks, request);
+  response.status(status).set(headers).send(body);
+});
+```
+
+```python Python
+import os
+
+from agentjam import Agent, IncomingTask, Skill, SourceRequest, create
+from agentjam.datadog import (
+    DatadogAlertData,
+    datadog_connection,
+    datadog_triggers,
+    datadog_webhooks,
+)
+
+datadog = datadog_connection()
+secret = os.environ["AGENTJAM_WEBHOOK_SECRET"]
+triggers = datadog_triggers(datadog, url="https://triage.example.com/datadog/webhooks", secret=secret)
+webhooks = datadog_webhooks(secret=secret)
+
+triage = await create(
+    name="triage",
+    skills=[
+        Skill(
+            name="investigate",
+            description="Investigates each alert of a team's monitors",
+            connections=[datadog],
+            triggers=triggers,
+        )
+    ],
+)
+
+
+async def investigate_alert(task: IncomingTask, agent: Agent) -> str:
+    alert: DatadogAlertData = task.event.data
+
+    return await investigate(alert.monitor_id, alert.message)
+
+
+agent = await triage.connect(on_task=investigate_alert)
+
+
+@app.post("/datadog/webhooks")
+async def datadog_events(request: Request) -> Response:
+    source_request = SourceRequest(headers=request.headers, body=await request.body())
+    answer = await agent.receive_events(webhooks, source_request)
+
+    return Response(answer.body, status_code=answer.status, headers=answer.headers)
+```
+
+</CodeGroup>
+
+Grafana and PagerDuty work the same way, with `grafanaTriggers()` and `grafanaWebhooks()` from `@agentjam/sdk/grafana`, and `pagerdutyTriggers()` and `pagerdutyWebhooks()` from `@agentjam/sdk/pagerduty`. In Python, they're snake_case, in `agentjam.grafana` and `agentjam.pagerduty`. Give each provider its own URL.
+
+<Warning>
+Keep the secret stable. Each webhook's secret derives from it, so after you change it, a schedule's webhooks are refused until the schedule activates again.
+</Warning>
+
+The Datadog and Grafana helpers also poll the provider for anything a lost webhook missed, and take these options:
+
+| Option                | Default                | What it does                                                                                 |
+| --------------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| `watermarks`          | An in-memory store     | Where the polls record each schedule's progress. See [Watermark stores](/automate/provider-triggers#watermark-stores) |
+| `pollIntervalMinutes` | 5                      | How often the polls run                                                                      |
+| `onError`             | Logs the error         | Handles a failed poll, which is tried again at the next interval                             |
+
+A run takes its id from the alert, so an alert that arrives both by webhook and by poll starts only one run.
+
+## How each trigger works
+
+- **`monitor_alert`** fires each time a Datadog monitor whose tags match `scope`, such as `service:checkout AND env:prod`, alerts, warns, or recovers. The schedule gets a webhook and a [notification rule](https://docs.datadoghq.com/monitors/notify/notification_rules/) that sends it the scope's monitors, so the monitors don't need to mention it. The application key needs the `events_read`, `manage_integrations`, and `monitor_notification_rules_write` permissions.
+- **`alert`** fires each time a Grafana alert matching `matchers`, such as `service="checkout",env=~"prod|staging"`, starts or stops firing. Without `matchers`, it watches every alert. The schedule gets a webhook contact point and a notification policy that copies it the matching alerts before the rest of the policy tree routes them as before. Grafana signs each webhook, which needs Grafana 12 or later. The service account token needs to write notification settings, as an Editor's can.
+- **`incident`** fires each time an incident of the PagerDuty account, or of the `service` or `team` with that id, changes in one of `events`, such as `incident.triggered`. Set `service` or `team`, not both. Without `events`, it fires on every incident change. The `pagerdutyConnection()` needs the `webhook_subscriptions.read` and `webhook_subscriptions.write` scopes. PagerDuty retries a failed webhook, but it has no feed of past webhooks, so this trigger doesn't poll.
+
+If the Datadog or Grafana connection has an [`allow` list](/accounts/secrets#which-requests-are-allowed), it must also allow the trigger's requests. `monitor_alert` calls Datadog's webhooks integration, monitor notification rules, and events APIs, and `alert` calls Grafana's contact point and notification policy provisioning APIs and its Alertmanager alerts API.
+
+## Event data
+
+Each `monitor_alert` run's `task.event.data` is a `DatadogAlertData`:
+
+| Field       | What it holds                                                   |
+| ----------- | --------------------------------------------------------------- |
+| `monitorId` | The monitor's id                                                |
+| `title`     | The alert's title                                               |
+| `status`    | `firing` or `resolved`                                          |
+| `severity`  | `critical`, `warning`, or `info` for a recovery                 |
+| `message`   | The monitor's message, cut to 10,000 characters                 |
+| `tags`      | The monitor's tags                                              |
+| `query`     | The monitor's query                                             |
+| `url`       | The monitor's page in Datadog                                   |
+| `changedAt` | When the monitor changed state                                  |
+
+Each `alert` run's `task.event.data` is a `GrafanaAlertData`:
+
+| Field         | What it holds                                                   |
+| ------------- | --------------------------------------------------------------- |
+| `status`      | `firing` or `resolved`                                          |
+| `title`       | The alert's `alertname` label                                   |
+| `labels`      | The alert's labels, leaving out Grafana's own, which start with `__` |
+| `annotations` | The alert's annotations, such as `summary`                      |
+| `fingerprint` | Grafana's id for the alert's labels                             |
+| `startsAt`    | When the alert started firing                                   |
+| `endsAt`      | When the alert stopped firing, or is due to                     |
+| `url`         | The alert rule's page in Grafana, if Grafana sent one           |
+
+Each `incident` run's `task.event.data` is a `PagerDutyIncidentData`:
+
+| Field        | What it holds                                                      |
+| ------------ | ------------------------------------------------------------------ |
+| `eventType`  | What happened, such as `incident.triggered`                        |
+| `occurredAt` | When it happened                                                   |
+| `agent`      | The name of who made the change, or `null` if PagerDuty did        |
+| `incident`   | The incident, as PagerDuty's webhook sends it                      |
+
+In Python, the fields are snake_case, such as `monitor_id`, and `task.event.data` arrives parsed into the `XData` model.

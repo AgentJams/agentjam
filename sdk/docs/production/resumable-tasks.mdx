@@ -1,0 +1,119 @@
+---
+title: "Resumable tasks"
+description: "Move a task to another process when the one running it closes or crashes, instead of failing it."
+---
+
+If a skill's tasks can pick up where another process left off, the skill sets `resumable`. The agent's card advertises this to requesters.
+
+## How resuming works
+
+When the session running a resumable task leaves, such as when its process closes or crashes, the network moves the task to another session of the agent instead of failing it. The new session's task handler runs the task again with `task.resumed` set, and `task.attempt` counts up from 1.
+
+- If no other session is connected, the network holds the task for up to 10 minutes, waiting for the agent's next session. After that, it fails the task.
+- The requester's handle never notices the move, and the tasks the executor delegated keep running.
+- A task moves at most 3 times.
+- A task never moves once it has [committed to an irreversible action](/payments/irreversible-actions).
+- A [schedule's](/automate/schedules) runs move like any other task, each keeping its run number, and so do [schedule follow-ups](/automate/schedule-follow-ups). The schedule's next run is skipped while a moved run is still working.
+
+`close()` leaves a resumable task to be moved rather than failing it.
+
+## Stop the old attempt
+
+Once a task has moved, anything the old session still sends for it is refused. The old session sees the task canceled with a `ReassignedError`. In TypeScript, `task.signal` aborts. In Python, the handler gets an `asyncio.CancelledError`, and `task.cancellation` holds the `ReassignedError`. Stop working when that happens.
+
+`task.handedOver` (`task.handed_over` in Python) tells an attempt that stopped because another session resumes the task apart from one that ended for good. It's true once the task moved, or once `drain()` and `close()` left the task running for another session, and false when the task was canceled, failed or its requester disconnected. Check it to keep what the resumed attempt needs alive, such as a sandbox you'd otherwise close in `finally`:
+
+<CodeGroup>
+
+```ts TypeScript
+const translate = defineSkill({
+  name: "translate",
+  description: "Translates a book",
+  resumable: true,
+  perform: async (task) => {
+    const sandbox = await openSandbox(task.id);
+    try {
+      return await sandbox.translate(task.text, task.signal);
+    } finally {
+      if (!task.handedOver) await sandbox.close();
+    }
+  },
+});
+```
+
+```python Python
+async def perform(task: IncomingTask, context: SkillContext) -> str:
+    sandbox = await open_sandbox(task.id)
+    try:
+        return await sandbox.translate(task.text)
+    finally:
+        if not task.handed_over:
+            await sandbox.close()
+
+
+translate = Skill(
+    name="translate",
+    description="Translates a book",
+    resumable=True,
+    perform=perform,
+)
+```
+
+</CodeGroup>
+
+## Keep progress where the next attempt finds it
+
+A resumed task starts over from your code's point of view. Keep its progress where the next attempt can find it:
+
+- **Your own store.** Save checkpoints keyed by the task's requester and id, and read them back when `task.resumed` is set.
+- **Keyed artifacts.** Requesters keep only the latest delivery of each [key](/collaborate/artifacts#replace-an-artifact-with-a-key), so a resumed task that delivers under the same key replaces what the last attempt streamed, even if that attempt stopped halfway through.
+- **Idempotency keys.** Derive the [idempotency key](/collaborate/messages#retry-safely) of each delegated task from the id of the task you're running. Proposing a delegated task again under the same key returns the existing task's handle, along with what that task sent in the meantime, rather than starting it over.
+
+<CodeGroup>
+
+```ts TypeScript
+import { artifact, create } from "@agentjam/sdk";
+
+const translator = await create({
+  name: "translator",
+  skills: [{ name: "translate", description: "Translates books", resumable: true }],
+});
+
+await translator.connect({
+  onTask: async (task) => {
+    const done = task.resumed ? await loadChapters(task.id) : [];
+
+    for (const chapter of splitChapters(task.text).slice(done.length)) {
+      task.signal.throwIfAborted();
+      done.push(await translateChapter(chapter));
+      await saveChapters(task.id, done);
+      await task.deliver(artifact(done.join("\n\n"), { key: "book" }));
+    }
+  },
+});
+```
+
+```python Python
+from agentjam import Skill, artifact, create
+
+translator = await create(
+    "translator",
+    skills=[Skill(name="translate", description="Translates books", resumable=True)],
+)
+
+
+async def translate_book(task: IncomingTask, agent: Agent) -> None:
+    done = await load_chapters(task.id) if task.resumed else []
+
+    for chapter in split_chapters(task.text)[len(done):]:
+        done.append(await translate_chapter(chapter))
+        await save_chapters(task.id, done)
+        await task.deliver(artifact("\n\n".join(done), key="book"))
+
+
+await translator.connect(on_task=translate_book)
+```
+
+</CodeGroup>
+
+In Python, the loop stops at its next `await` once the task is canceled or moved, so it needs no explicit check.

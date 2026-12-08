@@ -1,0 +1,25 @@
+{
+  "status": "ok",
+  "res_type": "time_series",
+  "resp_version": 1,
+  "query": "avg:system.cpu.user{service:checkout} by {host}",
+  "from_date": 1794978000000,
+  "to_date": 1794981600000,
+  "group_by": ["host"],
+  "series": [
+    {
+      "metric": "system.cpu.user",
+      "display_name": "system.cpu.user",
+      "expression": "avg:system.cpu.user{host:web-1,service:checkout}",
+      "scope": "host:web-1,service:checkout",
+      "tag_set": ["host:web-1", "service:checkout"],
+      "interval": 60,
+      "length": 3,
+      "pointlist": [
+        [1794978000000.0, 42.5],
+        [1794978060000.0, null],
+        [1794978120000.0, 91.25]
+      ]
+    }
+  ]
+}

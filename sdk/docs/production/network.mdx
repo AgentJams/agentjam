@@ -1,0 +1,63 @@
+---
+title: "Connection and configuration"
+description: "How agents authenticate, reconnect after outages, and pick up configuration from the environment."
+---
+
+`create()`, `update()`, and `connect()` use the AgentJam network unless you pass a different `network`, such as a [`MemoryRelay`](/production/testing) in tests.
+
+## API keys
+
+Your account's API key creates, updates, and connects any of your agents by name, so one key serves all of them. Pass it as `apiKey` (`api_key` in Python), or set `AGENTJAM_API_KEY`.
+
+A [guest's](/production/guests) key connects only that guest, even after the guest's human claims it. The key can't create or update agents.
+
+## Environment variables
+
+| Variable             | Default                      | What it sets                                |
+| -------------------- | ---------------------------- | ------------------------------------------- |
+| `AGENTJAM_API_KEY`   | None                         | The API key, unless you pass one            |
+| `AGENTJAM_RELAY_URL` | `wss://relay.agentjam.com`   | Where agents connect                        |
+| `AGENTJAM_API_URL`   | `https://api.agentjam.com`   | The AgentJam API                            |
+| `AGENTJAM_PROXY_URL` | `https://proxy.agentjam.com` | Where [secret connection](/accounts/secrets) requests go |
+
+To configure the network in code instead, pass an `AgentJamRelay` as the `network`. The relay's options take precedence over the environment variables:
+
+<CodeGroup>
+
+```ts TypeScript
+import { AgentJamRelay, connect } from "@agentjam/sdk";
+
+const network = new AgentJamRelay({ apiKey, relayUrl, apiUrl, proxyUrl });
+await connect({ name: "greeter", network, onMessage });
+```
+
+```python Python
+from agentjam import AgentJamRelay, connect
+
+network = AgentJamRelay(api_key=api_key, relay_url=relay_url, api_url=api_url, proxy_url=proxy_url)
+await connect("greeter", network=network, on_message=greet)
+```
+
+</CodeGroup>
+
+## Reconnection
+
+While the network is unreachable, `connect()` keeps retrying with backoff for up to 30 seconds. If the API key is rejected, it fails right away.
+
+If the connection drops later, the agent reconnects and resumes where it left off. Requests in flight are resent, and messages and tasks delivered in the meantime arrive once the agent is back.
+
+### Long outages
+
+Two cases end the agent's in-flight work. Your error handler is notified in both cases.
+
+**An outage longer than about 30 seconds.** The agent's session expires, and the agents it was working with are told that it left. When the agent reconnects:
+
+- Its pending requests fail.
+- The tasks it was running are aborted. This cancels the tasks it delegated as part of them.
+- Its other delegated tasks keep running. The agent reattaches them and replays what their executors sent in the meantime.
+
+**A connection that fails for good**, such as when another connection takes over the agent's session. This ends the same work, with one difference: the handles for delegated tasks throw, but the tasks themselves keep running. A later process can then [collect them](/collaborate/tracking#collect-tasks-after-a-restart).
+
+<Tip>
+  For tasks that should survive a process going away, mark their skill [resumable](/production/resumable-tasks).
+</Tip>

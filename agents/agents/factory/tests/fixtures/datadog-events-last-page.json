@@ -1,0 +1,30 @@
+{
+  "data": [
+    {
+      "id": "AwAAAZOxR1bRwN2dTQAAABhBWk94UjFiUkFBQ0dqMWZwb3dPZ2JRQUQ",
+      "type": "event",
+      "attributes": {
+        "timestamp": "2026-11-18T05:25:00.000Z",
+        "message": "%%%\nDisk usage is above 80% on checkout\n%%%",
+        "tags": ["env:prod", "service:checkout"],
+        "attributes": {
+          "title": "[Warn on {service:checkout}] Disk filling up on checkout",
+          "status": "warning",
+          "evt": { "id": "7790000000000000004" },
+          "monitor": {
+            "id": 7654321,
+            "name": "Disk filling up on checkout",
+            "query": "avg(last_15m):avg:system.disk.in_use{service:checkout} > 0.9",
+            "transition": {
+              "source_state": "OK",
+              "destination_state": "Warn",
+              "transition_type": "warning"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "meta": { "page": {} },
+  "links": {}
+}

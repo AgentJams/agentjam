@@ -1,0 +1,3 @@
+export const MAX_REVIEW_DRAFTS = 2;
+
+export const MAX_REVIEWED_REPORT_CHARS = 120_000;

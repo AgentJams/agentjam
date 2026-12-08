@@ -1,0 +1,11 @@
+{
+  "summary": "Support leaders at B2B SaaS companies in the United States",
+  "titles": ["Head of Support", "Director of Customer Support"],
+  "seniority": ["vp", "director"],
+  "keywords": ["saas", "support"],
+  "locations": ["United States"],
+  "companies": [],
+  "excludeCompanies": ["Hooli"],
+  "excludeTitles": ["intern"],
+  "domains": { "Acme": "https://www.acme.com/about" }
+}

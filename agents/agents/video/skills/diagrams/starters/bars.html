@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=__WIDTH__, height=__HEIGHT__" />
+    <link rel="stylesheet" href="studio/fonts.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <script src="studio/gsap/gsap.min.js"></script>
+    <script src="kit.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; background: #000; }
+      #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; font-family: var(--font-body); font-synthesis: none; color: var(--ink); }
+      .footage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .layer { position: absolute; inset: 0; }
+      #plate { z-index: 0; }
+      #front { z-index: 30; }
+      #panel { position: absolute; display: flex; flex-direction: column; gap: 26px; padding: 44px 48px 40px; border-radius: 32px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 2px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+      #heading { font-family: var(--font-display); font-weight: 800; font-size: 44px; line-height: 1.1; }
+      #chart { flex: 1; display: flex; align-items: flex-end; gap: 28px; }
+      .column { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; }
+      .value { font-family: var(--font-display); font-weight: 800; font-size: 40px; font-variant-numeric: tabular-nums; }
+      .bar { width: 100%; border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--ink) 34%, transparent); transform-origin: center bottom; }
+      .column.hot .bar { background: var(--accent); }
+      .column.hot .value { color: var(--accent); }
+      .name { font-size: 28px; font-weight: 600; line-height: 1.2; text-align: center; color: color-mix(in srgb, var(--ink) 78%, transparent); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="__ID__" data-start="0" data-duration="__DURATION__" data-width="__WIDTH__" data-height="__HEIGHT__">
+      <video id="plate" class="clip footage" src="plate.mp4" data-start="0" data-duration="__DURATION__" data-media-start="0" data-track-index="0" muted playsinline></video>
+      <div id="front" class="layer">
+        <div id="panel">
+          <h2 id="heading">Write the heading here</h2>
+          <div id="chart"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+
+      const WORDS = __WORDS__;
+      const FACE = __FACE__;
+      const DURATION = __DURATION__;
+      const FRAME = { width: __WIDTH__, height: __HEIGHT__ };
+      const DATA = [
+        { name: "First", value: 24 },
+        { name: "Second", value: 41 },
+        { name: "Third", value: 68, hot: true },
+      ];
+      const UNIT = "%";
+      const BAR_ROOM = 0.62;
+      const PANEL_MIN = 520;
+      const PANEL_MAX = 760;
+      const tl = gsap.timeline({ paused: true });
+
+      const room = kit.free(FACE, { ...FRAME, body: true });
+      const area = room[room.wider];
+      const panel = document.querySelector("#panel");
+      const panelHeight = FRAME.height * 0.56;
+      const highest = Math.max(...DATA.map(({ value }) => value));
+
+      panel.style.cssText = `left: ${area.x}px; top: ${(FRAME.height - panelHeight) / 2}px; width: ${Math.min(Math.max(area.w, PANEL_MIN), PANEL_MAX)}px; height: ${panelHeight}px;`;
+
+      const columns = DATA.map(({ name, value, hot }) => {
+        const column = document.createElement("div");
+        const number = document.createElement("div");
+        const bar = document.createElement("div");
+        const label = document.createElement("div");
+
+        column.className = hot ? "column hot" : "column";
+        number.className = "value";
+        bar.className = "bar";
+        label.className = "name";
+        bar.style.height = `${(value / highest) * BAR_ROOM * 100}%`;
+        label.textContent = name;
+        column.append(number, bar, label);
+        document.querySelector("#chart").append(column);
+
+        return { number, bar, label, value };
+      });
+
+      const lands = kit.landings(WORDS, DATA.map(({ name }) => name), { from: 0.8, stagger: 0.3 });
+      const leaves = DURATION - 0.4;
+
+      tl.fromTo(panel, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.2);
+      columns.forEach(({ number, bar, label, value }, index) => {
+        const at = lands[index];
+
+        tl.fromTo(label, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, at);
+        tl.fromTo(bar, { scaleY: 0 }, { scaleY: 1, duration: 0.8, ease: "power3.out" }, at);
+        tl.fromTo(number, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, at);
+        kit.countUp(tl, number, { to: value, at, duration: 0.8, format: (current) => `${Math.round(current)}${UNIT}` });
+      });
+      tl.to(panel, { opacity: 0, y: 24, duration: 0.3, ease: "power2.in" }, leaves);
+
+      window.__timelines["__ID__"] = tl;
+    </script>
+  </body>
+</html>

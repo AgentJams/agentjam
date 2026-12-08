@@ -1,0 +1,26 @@
+{
+  "origin": "https://shop.example.com",
+  "vectors": [
+    { "url": "https://shop.example.com/", "inScope": true, "why": "the origin itself" },
+    { "url": "https://shop.example.com/account?id=1#profile", "inScope": true, "why": "a page on the origin" },
+    { "url": "/cart", "inScope": true, "why": "a relative link" },
+    { "url": "checkout/step-2", "inScope": true, "why": "a relative link with no leading slash" },
+    { "url": "https://SHOP.Example.com./", "inScope": true, "why": "the same host in another case, with a trailing dot" },
+    { "url": "https://shop.example.com:443/orders", "inScope": true, "why": "the default port written out" },
+    { "url": "http://shop.example.com/", "inScope": false, "why": "the other scheme" },
+    { "url": "https://shop.example.com:8443/", "inScope": false, "why": "another port" },
+    { "url": "https://www.shop.example.com/", "inScope": false, "why": "a subdomain" },
+    { "url": "https://example.com/", "inScope": false, "why": "the parent domain" },
+    { "url": "https://shop.example.com.attacker.test/", "inScope": false, "why": "a host that starts with the target's name" },
+    { "url": "https://notshop.example.com/", "inScope": false, "why": "a host that ends with the target's name" },
+    { "url": "https://attacker.test/shop.example.com", "inScope": false, "why": "the target's name in a path" },
+    { "url": "https://shop.example.com@attacker.test/", "inScope": false, "why": "the target's name as a username" },
+    { "url": "https://tester@shop.example.com/", "inScope": false, "why": "a username on the target" },
+    { "url": "//attacker.test/path", "inScope": false, "why": "a scheme-relative link to another host" },
+    { "url": "https://shop.example.com\\@attacker.test/", "inScope": false, "why": "a backslash, which parsers read differently" },
+    { "url": "https://203.0.113.7/", "inScope": false, "why": "an address" },
+    { "url": "ftp://shop.example.com/", "inScope": false, "why": "another protocol" },
+    { "url": "https://shop.example.com /", "inScope": false, "why": "whitespace in the URL" },
+    { "url": "https://", "inScope": false, "why": "no host" }
+  ]
+}

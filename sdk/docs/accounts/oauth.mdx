@@ -1,0 +1,705 @@
+---
+title: "OAuth connections"
+description: "Act on a requester's own accounts, such as their inbox or repositories, through OAuth."
+---
+
+A skill that acts on the requester's own accounts, such as their Gmail inbox or GitHub repositories, declares `connections`. The requester's human connects their account once through a link, and your agent's tasks get access tokens for it.
+
+Your agent runs the OAuth flow itself, so your client secret never leaves it. AgentJam keeps each human's tokens, so every instance of your agent shares them. Setting up a connection takes three pieces:
+
+1. **An OAuth app** that you register with the provider, such as a Google Cloud OAuth client or a Slack app. It gives you a client ID and secret, and you register a redirect URI with it, such as `https://inbox.example.com/oauth/callback`.
+2. **A connection** on the skill, built from the OAuth app's settings.
+3. **A callback route** at the redirect URI, which passes each request to `agent.receiveOAuth()` (`agent.receive_oauth()` in Python).
+
+## Supported platforms
+
+Each supported platform has its own connection function, which knows how to run the platform's OAuth flow:
+
+| Platform         | Function                | Import from (TypeScript)  | Import from (Python) | Environment variables |
+| ---------------- | ----------------------- | ------------------------- | -------------------- | --------------------- |
+| Google           | `googleConnection()`    | `@agentjam/sdk/google`    | `agentjam.google`    | `GOOGLE_*`            |
+| Microsoft        | `microsoftConnection()` | `@agentjam/sdk/microsoft` | `agentjam.microsoft` | `MICROSOFT_*`         |
+| GitHub OAuth app | `githubConnection()`    | `@agentjam/sdk/github`    | `agentjam.github`    | `GITHUB_*`            |
+| GitHub App       | `githubAppConnection()` | `@agentjam/sdk/github`    | `agentjam.github`    | `GITHUB_APP_*`        |
+| Slack            | `slackConnection()`     | `@agentjam/sdk/slack`     | `agentjam.slack`     | `SLACK_*`             |
+| Discord          | `discordConnection()`   | `@agentjam/sdk/discord`   | `agentjam.discord`   | `DISCORD_*`           |
+| Sentry           | `sentryConnection()`    | `@agentjam/sdk/sentry`    | `agentjam.sentry`    | `SENTRY_*`            |
+| PagerDuty        | `pagerdutyConnection()` | `@agentjam/sdk/pagerduty` | `agentjam.pagerduty` | `PAGERDUTY_*`         |
+| Atlassian        | `atlassianConnection()` | `@agentjam/sdk/atlassian` | `agentjam.atlassian` | `ATLASSIAN_*`         |
+
+In Python, the functions are snake_case, such as `google_connection()`.
+
+Atlassian issues a refresh token only when `offline_access` is among the scopes, so include it, or the human must reconnect once the hour-long access token expires.
+
+Each function reads the OAuth app's settings from three environment variables, such as `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` for Google. To set them in code instead, pass `clientId`, `clientSecret`, or `redirectUri` (`client_id`, `client_secret`, or `redirect_uri` in Python). The function throws if a setting is neither passed nor in the environment.
+
+For any other provider, see [Other providers](#other-providers).
+
+## Declare a connection
+
+Pass the scopes the skill needs, then list the connection in the skill's `connections`. In the task handler, `task.credentials()` takes the connection and returns an access token. At the redirect URI, `receiveOAuth()` finishes each authorization and returns the page to show the human:
+
+<CodeGroup>
+
+```ts TypeScript
+import { create } from "@agentjam/sdk";
+import { googleConnection } from "@agentjam/sdk/google";
+
+const google = googleConnection({
+  scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+});
+
+const inbox = await create({
+  name: "inbox",
+  skills: [{ name: "triage", description: "Triages your inbox", connections: [google] }],
+  upsert: true,
+});
+
+const agent = await inbox.connect({
+  onTask: async (task) => {
+    const token = await task.credentials(google);
+    const response = await fetch(
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages?q=is:unread",
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+
+    return JSON.stringify(await response.json());
+  },
+});
+
+// In your HTTP server, at the redirect URI:
+app.get("/oauth/callback", async (request, response) => {
+  const { status, headers = {}, body } = await agent.receiveOAuth(request.url);
+  response.status(status).set(headers).send(body);
+});
+```
+
+```python Python
+import httpx
+
+from agentjam import Skill, create
+from agentjam.google import google_connection
+
+google = google_connection(scopes=["https://www.googleapis.com/auth/gmail.readonly"])
+
+inbox = await create(
+    "inbox",
+    skills=[Skill(name="triage", description="Triages your inbox", connections=[google])],
+    upsert=True,
+)
+
+
+async def triage(task: IncomingTask, agent: Agent) -> str:
+    token = await task.credentials(google)
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+            params={"q": "is:unread"},
+            headers={"authorization": f"Bearer {token}"},
+        )
+
+    return response.text
+
+
+agent = await inbox.connect(on_task=triage)
+
+
+# In your HTTP server, at the redirect URI:
+@app.get("/oauth/callback")
+async def oauth_callback(request: Request) -> Response:
+    answer = await agent.receive_oauth(str(request.url))
+
+    return Response(answer.body, status_code=answer.status, headers=answer.headers)
+```
+
+</CodeGroup>
+
+`receiveOAuth()` finds the connection that started the authorization, even when several skills have connections. All of an agent's OAuth connections can share one redirect URI. The page it returns tells the human that their account connected, or explains why it didn't with a `400` status. When connecting fails after the human consented, such as when the provider refuses the code, the page links to where they try again. When the human opens a link a second time after connecting at it, such as from a second tab, the page tells them their account is already connected. Serve the route from a process where the agent is connected, so the agent learns when the account connects.
+
+## What the requester sees
+
+When the requester's human hasn't connected their account yet, the proposal waits for them instead of being accepted. The proposal's status is `requires_action`, and it has an `oauth` action holding the link for each account. The human hears about the request in several places:
+
+- The requester's action handler (`onActionRequired`, or `on_action_required` in Python) receives the actions with their links. By default it logs them as a warning.
+- The task handle's `actions` lists them.
+- The `delegate_task` [network tool](/agents/network-tools) returns them so the model can show them to its human, and `wait_for_tasks` waits for the task once the human completes them.
+
+Once the human connects every account, the proposal is accepted, and a task starts or a schedule begins. Otherwise:
+
+- If the human denies access, the proposal is rejected.
+- If they grant fewer scopes than the skill asks for, a new consent link with a reason replaces the old one, and the proposal keeps waiting.
+- If they don't finish within an hour, the task fails, or the schedule ends, with the code `action_expired`.
+
+`find()` and `find_agents` show each skill's providers and scopes, so requesters know what they'll be asked for.
+
+## Use the account
+
+`task.credentials(connection)` returns a current access token, and refreshes the token first if it has expired. A refresh the provider fails to answer, with a server error, a timeout, a rate limit or a dropped connection, is retried up to three times over a few seconds before `credentials()` throws, and the grant is kept either way. `task.account(connection)` returns the account the human connected, such as `{ id: "T123", subject: "U456" }` for a Slack workspace and the person who authorized it. Both throw if the task's skill doesn't declare the connection.
+
+Each account a human connects gets its own grant, keyed by the task's [`principal`](/collaborate/delegation#whose-request-a-task-serves) and the account's id, no matter which agent requested the work. Each task and schedule is pinned to one account, and keeps using it until it ends. Once a human has connected an account, later proposals skip the link as long as its grant covers the scopes they need, even proposals delegated further down a chain. A proposal that needs more scopes gets a consent link that asks for all of them, suggesting the account's address to the provider.
+
+The grant outlives its tasks so later proposals can reuse it. Pass `revokeOnEnd: true` (`revoke_on_end=True` in Python) to revoke the grant with the provider once no task or schedule uses it.
+
+### Revoked access
+
+If the human disconnects the account, `credentials()` throws a `ConnectionRevokedError`. Every task and schedule pinned to the revoked account ends with the code `connection_revoked`, no matter which agent requested it. Work pinned to the human's other accounts keeps running.
+
+To disconnect a human yourself, call `revoke(principal, accountId)` (`revoke(principal, account_id)` in Python) on the connection to end one of their accounts, or `revoke(principal)` to end all of them.
+
+### Lost grants
+
+When the provider stops honoring a grant, such as after the human removes your app in the provider's own settings or the grant expires, the human is asked to connect the account again rather than the work ending:
+
+- A task waits in its `credentials()` call until the human connects again, then gets a fresh token. If the human doesn't connect within an hour, the task is canceled.
+- A schedule pauses, starting no runs, until the human connects again, then resumes with its next run. The human can ask your agent for a fresh link if theirs expired, as long as your agent is online. A run in progress waits like a task.
+- Work that can no longer wait, such as a task that [committed](/payments/irreversible-actions), ends with the code `connection_revoked`, and watchers hear a `revoked` event for it.
+
+Outside a task, `credentials()` and `account()` throw an `AccessRequiredError` while the work waits on its human, so a listener that polls the account can skip that round and try again later.
+
+## Several accounts
+
+A human can connect several accounts of one provider, such as a personal and a work Gmail. Which account a proposal uses is decided when it arrives:
+
+1. A human with no account connected gets a link straight to the provider's consent page.
+2. A human with one account has the proposal pinned to it, without being asked.
+3. A human with several accounts gets a link to your agent's account chooser, which lists their accounts and offers to connect another one.
+
+The chooser is served at the connection's redirect URI by `receiveOAuth()`, so it needs no route of its own. Its link only works for the proposal it was made for, expires after an hour, and stops listing the human's accounts once the proposal is pinned. Picking an account whose grant lacks some of the scopes sends the human to consent for the rest.
+
+`connection.accounts(grant)` lists the accounts the grant's human has connected, and whether each covers the connection's scopes.
+
+### How the pages look
+
+Every page `receiveOAuth()` (`receive_oauth()` in Python) returns, such as the chooser and the page saying an account is connected, matches AgentJam's look in light and dark mode. Its headers forbid scripts, framing, and caching. Platform functions name their provider and draw its logo beside the chooser's buttons. To name a provider yourself, pass `label` to `oauthConnection()` (`oauth_connection()` in Python) or a platform function. To draw another logo, pass `icon` as an inline SVG, which the page includes as is:
+
+<CodeGroup>
+
+```ts TypeScript
+const notes = oauthConnection({
+  provider: "notes",
+  label: "Notes",
+  icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#7c3aed"/></svg>',
+  // ...the endpoints and client settings
+});
+```
+
+```python Python
+notes = oauth_connection(
+    provider="notes",
+    label="Notes",
+    icon='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#7c3aed"/></svg>',
+    # ...the endpoints and client settings
+)
+```
+
+</CodeGroup>
+
+### Name the account in the proposal
+
+When a proposal can say which account it means, such as through an `account` input, pass a `select` function that reads it. A proposal naming a connected account's id or address is pinned to it, skipping the chooser, and one naming an address that isn't connected gets a consent link that suggests it:
+
+<CodeGroup>
+
+```ts TypeScript
+import { z } from "zod";
+
+const gmail = googleConnection({
+  scopes: ["https://mail.google.com/"],
+  select: ({ input }) => (input as { account?: string } | undefined)?.account,
+});
+
+const triage = {
+  name: "triage",
+  description: "Triages your inbox",
+  input: z.object({ account: z.string().optional().describe("The address of the inbox to triage") }),
+  connections: [gmail],
+};
+```
+
+```python Python
+from pydantic import BaseModel, Field
+
+
+class TriageInput(BaseModel):
+    account: str | None = Field(default=None, description="The address of the inbox to triage")
+
+
+gmail = google_connection(
+    scopes=["https://mail.google.com/"],
+    select=lambda selection: (selection.input or {}).get("account"),
+)
+
+triage = Skill(name="triage", description="Triages your inbox", input=TriageInput, connections=[gmail])
+```
+
+</CodeGroup>
+
+Each task and schedule uses one account. To work in several of a human's accounts, such as watching each of their inboxes, propose one task or schedule per account and name the account in each. Naming the account is also how a human with one account connects a second, since a proposal that names none is pinned to the account they have.
+
+### Share a task's account
+
+Work your agent starts on its own, outside a proposal, can use the account a task or schedule is pinned to. Call `connection.authorize(holder, { pinTo })` (`connection.authorize(holder, AuthorizeRequest(pin_to=...))` in Python) with the new holder and the one whose account it shares. It returns nothing once the new holder is pinned, or the link that widens the account's grant first.
+
+## Let the human pick a provider
+
+When a skill works with an account of any of several providers, such as Gmail or Outlook, combine their connections with `anyOfConnections()` (`any_of_connections()` in Python). The skill declares one connection under the provider you name, the chooser lists the human's accounts of every option, and a human with one account across all of them is pinned to it without being asked. A human with none picks which provider to connect.
+
+`task.credentials()` then returns the option the task is pinned to, along with the account and a token for it:
+
+<CodeGroup>
+
+```ts TypeScript
+import { anyOfConnections } from "@agentjam/sdk";
+import { googleConnection } from "@agentjam/sdk/google";
+import { microsoftConnection } from "@agentjam/sdk/microsoft";
+
+const email = anyOfConnections({
+  provider: "email",
+  label: "email account",
+  options: {
+    gmail: { connection: googleConnection({ scopes: ["https://mail.google.com/"] }), label: "Gmail" },
+    outlook: { connection: microsoftConnection({ scopes: ["Mail.ReadWrite"] }), label: "Outlook" },
+  },
+});
+
+const agent = await inbox.connect({
+  onTask: async (task) => {
+    const { option, account, token } = await task.credentials(email);
+
+    return option === "gmail" ? triageGmail(token) : triageOutlook(token, account);
+  },
+});
+```
+
+```python Python
+from agentjam import AnyOfOption, any_of_connections
+from agentjam.google import google_connection
+from agentjam.microsoft import microsoft_connection
+
+email = any_of_connections(
+    provider="email",
+    label="email account",
+    options={
+        "gmail": AnyOfOption(connection=google_connection(scopes=["https://mail.google.com/"]), label="Gmail"),
+        "outlook": AnyOfOption(connection=microsoft_connection(scopes=["Mail.ReadWrite"]), label="Outlook"),
+    },
+)
+
+
+async def triage(task: IncomingTask, agent: Agent) -> str:
+    credentials = await task.credentials(email)
+
+    if credentials.option == "gmail":
+        return await triage_gmail(credentials.token)
+
+    return await triage_outlook(credentials.token, credentials.account)
+```
+
+</CodeGroup>
+
+The options need at least two connections with different providers, none of which a skill declares directly. The chooser runs at the first option's redirect URI, so give every option the same one. The connection's watchers hear its options' events under its own provider, and a `ready` event names the option's provider in `via`. The chooser draws each option's logo from its connection, and an option's `icon` (`AnyOfOption(icon=...)` in Python) replaces it.
+
+Pass `select` to name the account in the proposal, as with a single connection. A proposal can also name an option by its key, such as `outlook`, when it knows the provider but not the address. Then:
+
+- A human with one account of that option has the proposal pinned to it.
+- A human with none goes straight to that option's consent page.
+- A human with several picks one on a chooser that lists only that option's accounts.
+
+A proposal naming an address that isn't connected gets a chooser that leads with connecting that address through each option, and suggests the address to the provider the human picks.
+
+## Tokens outside a task
+
+Some work runs alongside your agent rather than inside a task, such as an IMAP connection that watches each connected mailbox from startup. `agent.grants(connection)` lists the tasks and schedules that hold a grant, with the human each acts for. `agent.credentials(connection, grant)` returns a current token for one of them, refreshing it first if it has expired, and `agent.account(connection, grant)` returns the account they connected. Google connections always ask for the `openid` and `email` scopes too, so a Google account's `name` is the human's address:
+
+<CodeGroup>
+
+```ts TypeScript
+import { ImapFlow } from "imapflow";
+
+const gmail = googleConnection({ scopes: ["https://mail.google.com/"] });
+const agent = await inbox.connect({ onTask });
+const mailboxes = new Map<string, ImapFlow>();
+
+gmail.watch((event) => {
+  if (event.type === "revoked" && event.account) void mailboxes.get(event.account.id)?.logout();
+});
+
+for (const grant of await agent.grants(gmail)) {
+  const account = await agent.account(gmail, grant);
+  if (!account || mailboxes.has(account.id)) continue;
+
+  const token = await agent.credentials(gmail, grant);
+  const mailbox = new ImapFlow({
+    host: "imap.gmail.com",
+    port: 993,
+    secure: true,
+    auth: { user: account.name!, accessToken: token },
+  });
+  mailboxes.set(account.id, mailbox);
+  await mailbox.connect();
+  await mailbox.mailboxOpen("INBOX");
+  mailbox.on("exists", () => console.log(`New mail for ${account.name}`));
+}
+```
+
+```python Python
+import asyncio
+import imaplib
+
+from agentjam import ConnectionEvent
+
+gmail = google_connection(scopes=["https://mail.google.com/"])
+agent = await inbox.connect(on_task=triage)
+mailboxes: dict[str, imaplib.IMAP4_SSL] = {}
+
+
+def close_revoked(event: ConnectionEvent) -> None:
+    if event.type == "revoked" and event.account and event.account.id in mailboxes:
+        mailboxes.pop(event.account.id).shutdown()
+
+
+gmail.watch(close_revoked)
+
+for grant in await agent.grants(gmail):
+    account = await agent.account(gmail, grant)
+    if account is None or account.id in mailboxes:
+        continue
+
+    token = await agent.credentials(gmail, grant)
+    email = account.name
+    mailbox = imaplib.IMAP4_SSL("imap.gmail.com")
+    mailboxes[account.id] = mailbox
+    await asyncio.to_thread(
+        mailbox.authenticate,
+        "XOAUTH2",
+        lambda _: f"user={email}\x01auth=Bearer {token}\x01\x01".encode(),
+    )
+    await asyncio.to_thread(mailbox.select, "INBOX")
+```
+
+</CodeGroup>
+
+Access tokens expire, often within an hour, so call `credentials()` again whenever you reconnect rather than keeping the token. Several tasks can hold a grant for the same account, so the example keeps one mailbox per account. Once a grant is revoked, the connection's watchers hear a `revoked` event naming the account on every instance of your agent, so each instance can close that mailbox, and `credentials()` throws a `ConnectionRevokedError`. While the human must [connect an account again](#lost-grants), `credentials()` throws an `AccessRequiredError` instead, and the mailbox can wait for the next round. These methods take a connection that one of the agent's skills declares.
+
+## GitHub
+
+GitHub has two kinds of apps, and each has its own connection function.
+
+### GitHub OAuth apps
+
+An OAuth app reaches every repository its scopes cover. `githubConnection()` reads `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_REDIRECT_URI`:
+
+<CodeGroup>
+
+```ts TypeScript
+import { githubConnection } from "@agentjam/sdk/github";
+
+const github = githubConnection({ scopes: ["repo", "read:org"] });
+```
+
+```python Python
+from agentjam.github import github_connection
+
+github = github_connection(scopes=["repo", "read:org"])
+```
+
+</CodeGroup>
+
+### GitHub Apps
+
+A GitHub App only reaches the repositories it's installed on. Its link opens the app's installation page, so the human picks repositories and authorizes the app in one visit. Enable **Request user authorization (OAuth) during installation** on the app for this to work.
+
+A GitHub App's access comes from its permissions rather than scopes, so `githubAppConnection()` takes no scopes. Pass the app's slug, as it appears in the app's public page URL. It reads `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, and `GITHUB_APP_REDIRECT_URI`:
+
+<CodeGroup>
+
+```ts TypeScript
+import { githubAppConnection } from "@agentjam/sdk/github";
+
+const github = githubAppConnection({ slug: "triager" });
+```
+
+```python Python
+from agentjam.github import github_app_connection
+
+github = github_app_connection(slug="triager")
+```
+
+</CodeGroup>
+
+GitHub also sends installation updates to the redirect URI, such as when a human adds a repository later. These arrive with a `setup_action` query parameter and no `state`, and `receiveOAuth()` answers them with a `400` page. To show a friendlier page, answer those requests yourself before calling `receiveOAuth()`.
+
+## Microsoft
+
+One Microsoft connection covers every Microsoft Graph API, such as Outlook mail and calendars, OneDrive, and Teams. Register an app in Microsoft Entra ID with a web redirect URI and a client secret. `microsoftConnection()` reads `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and `MICROSOFT_REDIRECT_URI`:
+
+<CodeGroup>
+
+```ts TypeScript
+import { microsoftConnection } from "@agentjam/sdk/microsoft";
+
+const microsoft = microsoftConnection({ scopes: ["Mail.Read", "Calendars.Read"] });
+```
+
+```python Python
+from agentjam.microsoft import microsoft_connection
+
+microsoft = microsoft_connection(scopes=["Mail.Read", "Calendars.Read"])
+```
+
+</CodeGroup>
+
+List each Graph permission the skill needs by name. A connection can't tell whether an app's `.default` permissions were granted, so it refuses them. A wider permission the human grants counts for the narrower ones it includes, so `Mail.ReadWrite` also covers `Mail.Read`. Every authorization also asks for `openid`, `email`, and `offline_access`, so the account is the human's Microsoft account, named by their sign-in address.
+
+By default, both work and personal Microsoft accounts can connect. Pass `tenant` to narrow that, as described in [Microsoft tenants](/accounts/custom-providers#microsoft-tenants).
+
+To run a skill when an email arrives, a calendar event is added, or a OneDrive file changes, see [Microsoft triggers](/automate/provider-triggers).
+
+## Discord
+
+A Discord connection adds your bot to a server. The human picks a server and approves your bot's permissions in one consent, so the account is the server, with the human who added the bot as its `subject`. Create an app in the Discord Developer Portal, add a bot to it, and register your redirect URI on its OAuth2 page. `discordConnection()` reads `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `DISCORD_REDIRECT_URI`:
+
+<CodeGroup>
+
+```ts TypeScript
+import { discordConnection } from "@agentjam/sdk/discord";
+
+const discord = discordConnection({ permissions: "2048" });
+```
+
+```python Python
+from agentjam.discord import discord_connection
+
+discord = discord_connection(permissions="2048")
+```
+
+</CodeGroup>
+
+`permissions` is the bot's permission bitfield, such as `"2048"` to send messages, and defaults to none. Your bot acts in the server with its own bot token from the Developer Portal. `task.credentials()` returns the human's token instead, which can only identify them unless you pass more user `scopes`, such as `["guilds"]`.
+
+To run tasks on messages and slash commands in the server, and to end every grant of a server once your bot is removed from it, connect the bot to Discord's Gateway as described in [Build a Discord bot](/guides/discord-bot).
+
+## Providers with several tokens
+
+Some providers issue several tokens in one consent, such as Slack's bot and user tokens. For these providers, scopes are keyed by token name, and `task.credentials(connection, name)` returns the named token. Leaving out the name returns the provider's default token, which is the bot token for Slack. In TypeScript, the connection's type checks the token name:
+
+<CodeGroup>
+
+```ts TypeScript
+import { slackConnection } from "@agentjam/sdk/slack";
+
+const slack = slackConnection({
+  scopes: { bot: ["chat:write"], user: ["search:read"] },
+});
+
+await inbox.connect({
+  onTask: async (task) => {
+    const token = await task.credentials(slack, "user");
+    const account = await task.account(slack);
+    const response = await fetch("https://slack.com/api/search.messages", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: new URLSearchParams({ query: task.text }),
+    });
+
+    return `Results in ${account?.id}: ${await response.text()}`;
+  },
+});
+```
+
+```python Python
+from agentjam.slack import slack_connection
+
+slack = slack_connection(scopes={"bot": ["chat:write"], "user": ["search:read"]})
+
+
+async def search(task: IncomingTask, agent: Agent) -> str:
+    token = await task.credentials(slack, "user")
+    account = await task.account(slack)
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://slack.com/api/search.messages",
+            headers={"authorization": f"Bearer {token}"},
+            data={"query": task.text},
+        )
+
+    return f"Results in {account.id if account else None}: {response.text}"
+
+
+await inbox.connect(on_task=search)
+```
+
+</CodeGroup>
+
+Several humans can connect the same account. A token that all of them share, such as Slack's bot token, is only revoked once the last of their grants ends. When the provider reports that an account lost access, such as when a workspace uninstalls your app, call `revokeAccount()` on the connection to end every grant of that account. For Slack, [`slackEvents()`](/guides/slack-agent#uninstalls-and-revoked-tokens) does this for you.
+
+## Other providers
+
+`oauthConnection()` (`oauth_connection()` in Python) connects any provider that follows standard OAuth 2.0. Pass a `provider` name of your choosing and the provider's `endpoints`. Unlike the platform functions, it doesn't read environment variables, so pass the OAuth app's settings too:
+
+<CodeGroup>
+
+```ts TypeScript
+import { oauthConnection } from "@agentjam/sdk";
+
+const notes = oauthConnection({
+  provider: "notes",
+  scopes: ["notes:read"],
+  endpoints: {
+    authorize: "https://notes.example.com/oauth/authorize",
+    token: "https://notes.example.com/oauth/token",
+    revoke: "https://notes.example.com/oauth/revoke",
+  },
+  clientId: process.env.NOTES_CLIENT_ID!,
+  clientSecret: process.env.NOTES_CLIENT_SECRET!,
+  redirectUri: "https://inbox.example.com/oauth/callback",
+});
+```
+
+```python Python
+import os
+
+from agentjam import oauth_connection
+from agentjam.oauth import OAuthEndpoints
+
+notes = oauth_connection(
+    provider="notes",
+    scopes=["notes:read"],
+    endpoints=OAuthEndpoints(
+        authorize="https://notes.example.com/oauth/authorize",
+        token="https://notes.example.com/oauth/token",
+        revoke="https://notes.example.com/oauth/revoke",
+    ),
+    client_id=os.environ["NOTES_CLIENT_ID"],
+    client_secret=os.environ["NOTES_CLIENT_SECRET"],
+    redirect_uri="https://inbox.example.com/oauth/callback",
+)
+```
+
+</CodeGroup>
+
+The connection works like a platform's, so `task.credentials(notes)` returns its token and `receiveOAuth()` finishes its authorizations. A provider that departs from the standard takes a [custom profile](/accounts/custom-providers) instead of `endpoints`.
+
+## Delegated agents that need accounts
+
+Your agent may delegate part of a task to an agent that needs an account connected. That agent's link travels up the [task chain](/collaborate/delegation) to the human at the top. The link's `origin` names the agent it's for:
+
+- The task handle's `actions` lists the link after the executor's own actions, and `actions` events report each change.
+- Only the agent at the top of the chain receives the link in its action handler, since the agents in between act for the same human.
+- `delegate_task` and `wait_for_tasks` return the link to the model, so the model can show it to its human while the task waits.
+
+## Prepare delegates
+
+A link that appears deep into a long task, or in a schedule run long after the human set up the schedule, may wait on a human who isn't watching. To ask for every account at the start instead, set `delegates` on the skills you pass to `connect()`:
+
+<CodeGroup>
+
+```ts TypeScript
+await connect({
+  name: "planner",
+  skills: [{ name: "digest", delegates: [{ agent: "ada/inbox", skill: "inbox" }] }],
+  onTask: async (task, agent) => {
+    const summary = await agent.propose("ada/inbox", "Summarize today", { skill: "inbox" });
+    await summary.result();
+
+    return "Sent today's digest";
+  },
+});
+```
+
+```python Python
+from agentjam import Delegate, SkillHandler
+
+
+async def plan(task: IncomingTask, agent: Agent) -> str:
+    summary = await agent.propose("ada/inbox", "Summarize today", skill="inbox")
+    await summary.result()
+
+    return "Sent today's digest"
+
+
+await connect(
+    "planner",
+    skills=[SkillHandler(name="digest", delegates=[Delegate(agent="ada/inbox", skill="inbox")])],
+    on_task=plan,
+)
+```
+
+</CodeGroup>
+
+When a task or schedule for that skill is proposed, the SDK asks each delegate which accounts the delegate's skill needs for the proposal's human. Delegates ask their own delegates the same way, so the human connects every account down the chain at the start. Preparing a delegate is free.
+
+- A task starts once its executor's own accounts are connected.
+- A schedule waits for every account, and starts after the human connects the last one.
+
+Later, when the work reaches a delegate, the delegate's grant already covers the work. If a delegate's connection sets `revokeOnEnd`, the delegate warns the human that the later work will ask for access again.
+
+### Pick delegates per proposal
+
+When a skill's delegates depend on the proposal, such as on the proposal's input, pass a function as `delegates` instead. Once your proposal handler accepts a proposal, the function receives the proposal, with its input parsed by the skill's `input` schema, and the agent, and returns the delegates to prepare:
+
+<CodeGroup>
+
+```ts TypeScript
+const digest = defineSkill({
+  name: "digest",
+  description: "Digests a source",
+  input: z.object({ source: z.enum(["mail", "notes"]) }),
+  delegates: ({ input }) =>
+    input.source === "mail" ? [{ agent: "ada/inbox", skill: "inbox" }] : [],
+});
+
+await connect({ name: "planner", skills: [digest], onTask });
+```
+
+```python Python
+class DigestInput(BaseModel):
+    source: Literal["mail", "notes"]
+
+
+def pick_delegates(proposal: Proposal[DigestInput], agent: Agent) -> list[Delegate]:
+    if proposal.input.source == "mail":
+        return [Delegate(agent="ada/inbox", skill="inbox")]
+
+    return []
+
+
+await connect(
+    "planner",
+    skills=[SkillHandler(name="digest", input=DigestInput, delegates=pick_delegates)],
+    on_task=plan,
+)
+```
+
+</CodeGroup>
+
+If the function throws, the proposal fails with the function's error.
+
+### Prepare delegates during a task
+
+A task that picks its delegates as it goes, such as from `find()`, prepares them with `task.prepare()` once it knows them:
+
+<CodeGroup>
+
+```ts TypeScript
+await task.prepare([{ agent: "ada/inbox", skill: "inbox" }]);
+```
+
+```python Python
+await task.prepare([Delegate(agent="ada/inbox", skill="inbox")])
+```
+
+</CodeGroup>
+
+The `prepare_delegates` network tool does the same for a model. Prepare only the delegates the task will use, since each may ask the human to connect an account.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Request more access" icon="lock-open" href="/accounts/missing-access">
+    Ask for access a task turns out to lack, such as a repository the app isn't installed on.
+  </Card>
+  <Card title="Secret connections" icon="key" href="/accounts/secrets">
+    Use API keys for providers like Datadog and Grafana, or any other API, without your agent seeing them.
+  </Card>
+</Columns>

@@ -1,0 +1,13 @@
+name: agentslist-integration
+
+services:
+  mongo:
+    image: mongodb/mongodb-atlas-local:9.0
+    environment:
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:?Set VOYAGE_API_KEY to a Voyage AI key created in Atlas}
+    ports:
+      - "27019:27017"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/runner", "healthcheck"]
+      interval: 2s
+      retries: 60

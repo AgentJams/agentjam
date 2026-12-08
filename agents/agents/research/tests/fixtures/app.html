@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Pricing</title>
+  </head>
+  <body>
+    <div id="app">Loading...</div>
+    <button id="more">Show enterprise plan</button>
+    <script>
+      document.getElementById("app").innerHTML =
+        "<h1>Pricing plans</h1><p>The Team plan costs $49 per seat each month, billed annually, and includes single sign-on for every member.</p>";
+
+      document.getElementById("more").addEventListener("click", () => {
+        const plan = document.createElement("p");
+
+        plan.id = "enterprise";
+        plan.textContent =
+          "The Enterprise plan starts at $4,000 per month and adds audit logs and a dedicated support engineer.";
+        document.body.appendChild(plan);
+      });
+    </script>
+  </body>
+</html>

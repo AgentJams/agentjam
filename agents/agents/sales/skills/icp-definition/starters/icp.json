@@ -1,0 +1,11 @@
+{
+  "summary": "Heads of customer support at B2B SaaS companies with 50 to 500 employees in North America",
+  "titles": ["Head of Support", "VP of Customer Support", "Director of Customer Support", "Head of Customer Experience"],
+  "seniority": ["vp", "director"],
+  "keywords": ["saas", "b2b", "customer support"],
+  "locations": ["United States", "Canada"],
+  "companies": [],
+  "excludeCompanies": [],
+  "excludeTitles": ["intern", "student", "recruiter"],
+  "domains": {}
+}
