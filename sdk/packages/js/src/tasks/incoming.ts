@@ -280,12 +280,12 @@ export interface IncomingTask<
     options: AccessOptions,
   ): Promise<void>;
   /**
-   * Returns a `fetch` that sends requests to the provider of a secret connection through the network's proxy,
+   * Returns a `fetch` that sends requests to the provider of a secret connection through the platform's proxy,
    * which adds the human's credential, so the agent never sees it. Pass a path under the credential's base URL,
    * such as `/api/search`, or a full URL under it.
    *
    * @param connection A secret connection in the `connections` of the task's skill.
-   * @returns A `fetch` that throws `ConnectionRevokedError` once the credential is gone and `RequestRefusedError` for requests the network refuses.
+   * @returns A `fetch` that throws `ConnectionRevokedError` once the credential is gone and `RequestRefusedError` for requests the platform refuses.
    * @throws {AgentJamError} If the task's skill doesn't declare `connection` as a secret connection.
    */
   connectionFetch(connection: SecretConnection): ConnectionFetch;

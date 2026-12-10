@@ -78,7 +78,7 @@ class SecretGrant:
 
 @runtime_checkable
 class CredentialChannel(Protocol):
-    """How a connection reaches the credentials the network holds for secret connections, whose keys never reach the agent."""
+    """How a connection reaches the credentials the platform holds for secret connections, whose keys never reach the agent."""
 
     async def authorize(self, grant: SecretGrant) -> str | None:
         """Holds the principal's live credential for `grant`, or returns the link to the form where their human enters one.
@@ -111,7 +111,7 @@ class CredentialChannel(Protocol):
         ...
 
     async def fetch(self, grant: SecretGrant, request: httpx.Request) -> httpx.Response:
-        """Sends a request to the credential's provider through the network, which adds the credential.
+        """Sends a request to the credential's provider through the platform, which adds the credential.
 
         Args:
             grant: The task or schedule using the credential.

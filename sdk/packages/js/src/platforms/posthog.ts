@@ -1,7 +1,7 @@
 import { constructSecretPreset } from "./presets.js";
 
 /**
- * Connects a skill to a PostHog organization with a personal API key, which the human enters in the network's form
+ * Connects a skill to a PostHog organization with a personal API key, which the human enters in the platform's form
  * and tasks reach through `connectionFetch()`.
  *
  * @param options The requests the skill may send, and descriptions replacing the defaults of `baseUrl` and `apiKey`.

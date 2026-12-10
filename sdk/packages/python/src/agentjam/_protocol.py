@@ -405,6 +405,15 @@ class ConnectionRelinkEnvelope(Routed):
     provider: str
 
 
+class ConnectionRecheckEnvelope(Routed):
+    """Sent by the relay on behalf of the requester once another proposal of the human connected `provider` while the proposal `proposal_id` still waits on it."""
+
+    type: Literal["connection.recheck"] = "connection.recheck"
+    proposal_id: str
+    principal: str
+    provider: str
+
+
 class ScheduleStartEnvelope(Routed):
     type: Literal["schedule.start"] = "schedule.start"
     schedule_id: str
@@ -538,6 +547,7 @@ DeliveredEnvelope: TypeAlias = (
     | ConnectionRevokedEnvelope
     | ConnectionStoredEnvelope
     | ConnectionRelinkEnvelope
+    | ConnectionRecheckEnvelope
     | ScheduleStartEnvelope
     | ScheduleHandoverEnvelope
     | TriggerFailedEnvelope

@@ -99,7 +99,7 @@ export type SecretGrant = ConnectionHolder & {
   provider: string;
 };
 
-/** How a connection reaches the credentials the network holds for secret connections, whose keys never reach the agent. */
+/** How a connection reaches the credentials the platform holds for secret connections, whose keys never reach the agent. */
 export interface CredentialChannel {
   /** Holds the principal's live credential for `grant`, or returns the link to the form where their human enters one. */
   authorize(grant: SecretGrant): Promise<string | undefined>;
@@ -107,7 +107,7 @@ export interface CredentialChannel {
   release(grant: SecretGrant): Promise<void>;
   /** Returns the credential's non-secret fields, and throws `ConnectionRevokedError` once it's gone. */
   config(grant: SecretGrant): Promise<Record<string, string>>;
-  /** Sends a request to the credential's provider through the network, which adds the credential. */
+  /** Sends a request to the credential's provider through the platform, which adds the credential. */
   fetch(
     grant: SecretGrant,
     ...request: Parameters<ConnectionFetch>

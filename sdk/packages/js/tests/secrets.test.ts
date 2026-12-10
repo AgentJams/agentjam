@@ -185,7 +185,7 @@ describe("secretConnection", () => {
 });
 
 describe("a secret connection", () => {
-  it("sends a task's requests through the network to the credential's base URL", async () => {
+  it("sends a task's requests through the platform to the credential's base URL", async () => {
     const fetch = vi.fn<(request: Request) => Response>(
       () => new Response('{"hits":3}'),
     );

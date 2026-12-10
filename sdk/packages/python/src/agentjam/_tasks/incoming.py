@@ -479,7 +479,7 @@ class IncomingTask(Protocol[InputT_co]):
         ...
 
     def connection_fetch(self, connection: SecretConnection) -> ConnectionFetch:
-        """Returns a fetch that sends requests to a secret connection's provider through the network's proxy.
+        """Returns a fetch that sends requests to a secret connection's provider through the platform's proxy.
 
         The proxy adds the human's credential, so the agent never sees it. Pass a path under the credential's base URL,
         such as `/api/search`, or a full URL under it.
@@ -487,7 +487,7 @@ class IncomingTask(Protocol[InputT_co]):
         Args:
             connection: A secret connection in the `connections` of the task's skill.
         Returns:
-            A fetch that raises `ConnectionRevokedError` once the credential is gone and `RequestRefusedError` for requests the network refuses.
+            A fetch that raises `ConnectionRevokedError` once the credential is gone and `RequestRefusedError` for requests the platform refuses.
         Raises:
             AgentJamError: If the task's skill doesn't declare `connection` as a secret connection.
         """

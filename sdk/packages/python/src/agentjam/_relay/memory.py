@@ -28,6 +28,7 @@ from agentjam._protocol import (
     CompleteEnvelope,
     ConnectedAccount,
     ConnectionReadyEnvelope,
+    ConnectionRecheckEnvelope,
     ConnectionRelinkEnvelope,
     ConnectionRequiredEnvelope,
     ConnectionRevokedEnvelope,
@@ -711,6 +712,7 @@ class MemoryRelay:
                 | FollowUpEnvelope()
                 | ConnectionStoredEnvelope()
                 | ConnectionRelinkEnvelope()
+                | ConnectionRecheckEnvelope()
             ):
                 return
 
@@ -724,11 +726,13 @@ class MemoryRelay:
                 assert_never(envelope)
 
     def _complete_action(self, ready: ConnectionReadyEnvelope) -> None:
-        """Completes an action up its chain, starting each schedule it left waiting on nothing."""
+        """Completes an action up its chain, starting each schedule it left waiting on nothing, then rechecks the human's other work awaiting it."""
         completion = self._chains.complete(ready)
         self._deliver_all(completion.notices)
         for origin in completion.done:
             self._book.activate(origin.requester, origin.task_id)
+
+        self._deliver_all(self._chains.recheck(ready))
 
     def _end_revoked(self, revoked: ConnectionRevokedEnvelope) -> None:
         """Ends the requester's tasks and schedules among the holders of a grant its executor lost."""

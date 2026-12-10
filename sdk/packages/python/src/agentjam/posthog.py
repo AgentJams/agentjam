@@ -18,7 +18,7 @@ def posthog_connection(
 ) -> SecretConnection:
     """Connects a skill to a PostHog organization with a personal API key.
 
-    The human enters it in the network's form, and tasks reach PostHog through `connection_fetch()`.
+    The human enters it in the platform's form, and tasks reach PostHog through `connection_fetch()`.
 
     Args:
         allow: The only requests the skill may send with the credential. Defaults to any request under the base URL.

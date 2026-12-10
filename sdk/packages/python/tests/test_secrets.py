@@ -150,7 +150,7 @@ def test_puts_a_custom_connections_spec_on_the_card_under_its_wire_names() -> No
     }
 
 
-async def test_sends_a_tasks_requests_through_the_network_to_the_credentials_base_url() -> (
+async def test_sends_a_tasks_requests_through_the_platform_to_the_credentials_base_url() -> (
     None
 ):
     grafana = FakeGrafana(lambda _: httpx.Response(200, text='{"hits":3}'))

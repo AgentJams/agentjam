@@ -310,7 +310,7 @@ export class RemoteOAuth implements OAuthChannel {
   }
 }
 
-/** Reaches the credentials the AgentJam network holds for secret connections and OAuth grants, through its API and credential proxy. */
+/** Reaches the credentials the AgentJam platform holds for secret connections and OAuth grants, through its API and credential proxy. */
 export class RemoteCredentials implements CredentialChannel {
   public readonly oauth: OAuthChannel;
 

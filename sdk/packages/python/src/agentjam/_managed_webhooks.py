@@ -1,13 +1,17 @@
+import asyncio
 import hashlib
 import hmac
 import json
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any, TypeAlias
 
 import httpx
 
+from agentjam._backoff import BackoffTiming, compute_backoff
 from agentjam._errors import AgentJamError
 from agentjam._events import (
     ReportedEvent,
@@ -48,6 +52,16 @@ SECRET_HEADER = "x-agentjam-secret"
 NAME_PREFIX = "agentjam-"
 
 OVERLAP = timedelta(minutes=2)
+
+RETRIED_STATUSES = frozenset({429, 502, 503, 504})
+
+UNHANDLED_STATUSES = frozenset({429, 503})
+
+IDEMPOTENT_METHODS = frozenset({"GET", "PUT", "DELETE"})
+
+RETRY_TIMING = BackoffTiming(delay=1, max_delay=16)
+
+RETRY_BUDGET_SECONDS = 90
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -113,6 +127,48 @@ def construct_webhook_key(provider: str, name: str) -> str:
     return f"{provider}:{name}"
 
 
+def is_retryable(method: str, status: int) -> bool:
+    """Whether a request answered `status` is worth sending again and safe to, since it went unhandled or is idempotent."""
+    return status in UNHANDLED_STATUSES or (
+        method in IDEMPOTENT_METHODS and status in RETRIED_STATUSES
+    )
+
+
+def compute_retry_after(headers: httpx.Headers) -> float:
+    """Returns the seconds a `Retry-After` in seconds or as an HTTP date asks to wait, or 0 if there's none."""
+    value = headers.get("retry-after", "")
+
+    if value.isdecimal():
+        return float(value)
+
+    with suppress(TypeError, ValueError):
+        return (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()
+
+    return 0
+
+
+def compute_retry_delay(headers: httpx.Headers, attempt: int) -> float:
+    return max(compute_retry_after(headers), compute_backoff(attempt, RETRY_TIMING))
+
+
+async def send_with_retries(
+    send: Callable[[], Awaitable[httpx.Response]], method: str
+) -> httpx.Response:
+    """Sends a request again while its answer `is_retryable`, waiting longer each time, until the retry budget runs out."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + RETRY_BUDGET_SECONDS
+    attempt = 0
+    while True:
+        response = await send()
+        remaining = deadline - loop.time()
+        if not is_retryable(method, response.status_code) or remaining <= 0:
+            return response
+
+        delay = compute_retry_delay(response.headers, attempt)
+        await asyncio.sleep(min(delay, remaining))
+        attempt += 1
+
+
 async def request_provider(
     fetch: ConnectionFetch,
     provider: str,
@@ -124,22 +180,29 @@ async def request_provider(
 ) -> Any:
     """Sends a JSON request to `provider` through `fetch`.
 
+    While the provider is unavailable or rate limits it, it retries with backoff for up to 90 seconds, as long as
+    sending the request again is safe.
+
     Returns:
         The response's body, or None if it's empty or what it names doesn't exist.
 
     Raises:
-        AgentJamError: If the provider answers with another error status.
+        AgentJamError: If the provider answers with another error status, or keeps refusing past the retries.
     """
-    response = await fetch(
-        path,
-        method=method,
-        headers={
-            "accept": "application/json",
-            "content-type": "application/json",
-            **(headers or {}),
-        },
-        json=body,
-    )
+
+    async def send() -> httpx.Response:
+        return await fetch(
+            path,
+            method=method,
+            headers={
+                "accept": "application/json",
+                "content-type": "application/json",
+                **(headers or {}),
+            },
+            json=body,
+        )
+
+    response = await send_with_retries(send, method)
     if response.status_code == 404:
         return None
 

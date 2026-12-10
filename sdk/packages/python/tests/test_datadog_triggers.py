@@ -374,11 +374,11 @@ async def test_polls_the_event_stream_for_transitions_a_lost_webhook_would_miss(
 
 async def test_reports_a_failed_poll_to_on_error() -> None:
     datadog = FakeDatadog()
-    datadog.failure = httpx.Response(429, text="rate limited")
+    datadog.failure = httpx.Response(403, text="Forbidden")
     errors: list[Exception] = []
 
     activation = await activate(DatadogContext(datadog), errors)
     await wait_until(lambda: bool(errors))
     await stop(activation, "closing")
 
-    assert "Datadog answered 429 for /api/v2/events" in str(errors[0])
+    assert "Datadog answered 403 for /api/v2/events" in str(errors[0])

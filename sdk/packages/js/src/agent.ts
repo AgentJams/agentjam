@@ -1825,6 +1825,9 @@ export class Agent {
       case "connection.relink":
         return this.relink(envelope);
 
+      case "connection.recheck":
+        return this.recheck(envelope);
+
       case "connection.revoked":
         return this.handleRevocation(envelope);
 
@@ -2939,6 +2942,20 @@ export class Agent {
       url,
       reason: lostGrant,
     });
+  }
+
+  /** Readies a proposal still waiting on a provider once the account another proposal connected covers it, leaving its link otherwise. */
+  private async recheck({
+    from,
+    proposalId,
+    principal,
+    provider,
+  }: Extract<Envelope, { type: "connection.recheck" }>) {
+    const grant = { requester: from, id: proposalId, principal };
+    const url = await this.findSource(provider).authorize(grant);
+    if (url !== undefined) return;
+
+    await this.announce({ type: "ready", provider, grant });
   }
 
   private async constructAccessUrl(

@@ -128,7 +128,7 @@ export type TriggerContext<Event = JsonObject> = {
   credentials: ReadCredentials;
   /** Returns the schedule's account through `connection`, if the connection knows it. */
   account: (connection: CredentialSource) => Promise<Account | undefined>;
-  /** Returns a `fetch` that sends requests to the provider of the schedule's secret `connection` through the network, which adds the credential. */
+  /** Returns a `fetch` that sends requests to the provider of the schedule's secret `connection` through the platform, which adds the credential. */
   connectionFetch: (connection: SecretConnection) => ConnectionFetch;
   /** Returns the non-secret fields the human entered for the schedule's secret `connection`. */
   connectionConfig: (
@@ -303,8 +303,8 @@ export type AllowedRequest = {
 };
 
 /**
- * A provider credential the network holds for a skill, such as a service account token. The human enters it in a
- * form the network hosts, and the agent sends requests through `connectionFetch()` without ever seeing it.
+ * A provider credential the platform holds for a skill, such as a service account token. The human enters it in a
+ * form the platform hosts, and the agent sends requests through `connectionFetch()` without ever seeing it.
  */
 export type SecretConnection = {
   /** Marks a secret connection. */
@@ -322,7 +322,7 @@ export type SecretConnection = {
 /** A connection a skill declares: an OAuth one, such as from `oauthConnection()`, or one from `secretConnection()`. */
 export type DeclaredConnection = SkillConnection | SecretConnection;
 
-/** Sends a request to a secret connection's provider through the network, taking a path under the credential's base URL or a full URL under it. */
+/** Sends a request to a secret connection's provider through the platform, taking a path under the credential's base URL or a full URL under it. */
 export type ConnectionFetch = (
   input: string | URL | Request,
   init?: RequestInit,
@@ -334,7 +334,7 @@ export type ConnectionCard = {
   provider: string;
   /** The OAuth scopes the skill asks the human to grant, keyed by the token they're granted to. Empty for a secret connection. */
   scopes: Record<string, string[]>;
-  /** Marks a secret connection, whose credential the human enters in a form the network hosts. */
+  /** Marks a secret connection, whose credential the human enters in a form the platform hosts. */
   kind?: "oauth" | "secret";
   /** What the human should enter for each field of a secret connection named, replacing its default description. */
   descriptions?: Record<string, string>;

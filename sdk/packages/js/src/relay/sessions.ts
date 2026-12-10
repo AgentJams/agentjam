@@ -236,6 +236,7 @@ export class SessionBook {
 
       case "connection.stored":
       case "connection.relink":
+      case "connection.recheck":
         return this.follow(
           envelope.from,
           envelope.proposalId,
@@ -328,6 +329,7 @@ export class SessionBook {
       case "connection.required":
       case "connection.stored":
       case "connection.relink":
+      case "connection.recheck":
       case "connection.revoked":
         return;
 

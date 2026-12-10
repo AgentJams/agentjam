@@ -4,13 +4,18 @@ import type {
   AnyOfConnection,
   ConnectionEvent,
   ConnectionGrant,
+  Relay,
 } from "../src/index.js";
-import { anyOfConnections, ConnectionRevokedError } from "../src/index.js";
+import {
+  anyOfConnections,
+  ConnectionRevokedError,
+  MemoryRelay,
+} from "../src/index.js";
 import { receiveOAuthCallback } from "../src/oauthCallbacks.js";
 import { googleConnection } from "../src/platforms/google.js";
 import { microsoftConnection } from "../src/platforms/microsoft.js";
 import { BoundGrants } from "./boundGrants.js";
-import { idTokenOf, launch } from "./helpers.js";
+import { idTokenOf, launch, sleep } from "./helpers.js";
 import { ScriptedRelay } from "./scriptedRelay.js";
 
 const principal = "alice@example.com";
@@ -143,14 +148,14 @@ const connectThrough = async (
 };
 
 /** Connects an "inbox" executor whose skill needs an email account, and an "alice" that hears what her human must do. */
-const launchInbox = async () => {
+const launchInbox = async (network: Relay = new ScriptedRelay()) => {
   const connection = setup();
-  const relay = new ScriptedRelay();
-  const requests = Promise.withResolvers<ActionRequest>();
+  const first = Promise.withResolvers<ActionRequest>();
+  const requests: ActionRequest[] = [];
 
   await launch({
     name: "inbox",
-    network: relay,
+    network,
     skills: [
       {
         name: "triage",
@@ -168,11 +173,31 @@ const launchInbox = async () => {
   });
   const requester = await launch({
     name: "alice",
-    network: relay,
-    onActionRequired: (request) => requests.resolve(request),
+    network,
+    onActionRequired: (request) => {
+      requests.push(request);
+      first.resolve(request);
+    },
   });
 
-  return { ...connection, requester, request: requests.promise };
+  return { ...connection, requester, request: first.promise, requests };
+};
+
+/** Picks `params` on the chooser at `url`, then completes the consent it redirects to, if any. */
+const choose = async (
+  { email, gmail, outlook }: ReturnType<typeof setup>,
+  url: string | undefined,
+  params: Record<string, string>,
+) => {
+  const response = await open(email, url, params);
+  const location = response.headers?.location;
+  if (!location) return;
+
+  const state = new URL(location).searchParams.get("state");
+  await receiveOAuthCallback(
+    [email, gmail, outlook],
+    `/oauth/callback?code=code-1&state=${state}`,
+  );
 };
 
 describe("any-of connections", () => {
@@ -725,6 +750,60 @@ describe("any-of connections", () => {
           ],
         }),
       ).rejects.toThrow("is an option of an any-of connection");
+    });
+
+    it("readies a task waiting on its own chooser once its human connects an account for another", async () => {
+      const inbox = await launchInbox(
+        new MemoryRelay({ humans: { alice: principal } }),
+      );
+
+      const [first, second] = await Promise.all([
+        inbox.requester.propose("inbox", "Triage", { skill: "triage" }),
+        inbox.requester.propose("inbox", "Triage again", { skill: "triage" }),
+      ]);
+      await vi.waitFor(() => expect(inbox.requests).toHaveLength(2));
+      await choose(inbox, inbox.requests[0]?.actions[0]?.url, {
+        option: "gmail",
+        connect: "1",
+      });
+
+      const triaged = [
+        expect.objectContaining({
+          text: `gmail ${personal.name} access-gmail`,
+        }),
+      ];
+      await expect(first.result()).resolves.toEqual(triaged);
+      await expect(second.result()).resolves.toEqual(triaged);
+    });
+
+    it("leaves another human's task waiting on its chooser", async () => {
+      const relay = new MemoryRelay({
+        humans: { alice: principal, bob: unconnected },
+      });
+      const inbox = await launchInbox(relay);
+      const waiting = Promise.withResolvers<void>();
+      const bob = await launch({
+        name: "bob",
+        network: relay,
+        onActionRequired: () => waiting.resolve(),
+      });
+
+      const theirs = await bob.propose("inbox", "Triage", { skill: "triage" });
+      await waiting.promise;
+      const mine = await inbox.requester.propose("inbox", "Triage", {
+        skill: "triage",
+      });
+      await choose(inbox, (await inbox.request).actions[0]?.url, {
+        option: "gmail",
+        connect: "1",
+      });
+      await mine.result();
+      await sleep(20);
+
+      expect(mine.actions).toEqual([]);
+      expect(theirs.actions).toEqual([
+        expect.objectContaining({ provider: "email" }),
+      ]);
     });
   });
 });

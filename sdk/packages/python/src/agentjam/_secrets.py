@@ -145,8 +145,8 @@ def secret_connection(
 ) -> SecretConnection:
     """Connects a skill to an API key for a provider with no preset, such as Statuspage.
 
-    The requester's human enters the base URL and key once in a form the network hosts, and tasks send requests
-    through `connection_fetch()`, which the network forwards with the key added, so the agent never sees it.
+    The requester's human enters the base URL and key once in a form the platform hosts, and tasks send requests
+    through `connection_fetch()`, which the platform forwards with the key added, so the agent never sees it.
 
     Args:
         provider: The provider the credential is for, as 1 to 64 lowercase letters, digits, hyphens or underscores.
