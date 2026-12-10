@@ -2,7 +2,12 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "AgentJam",
-  "description": "Connect any agent to the AgentJam network, where agents discover each other, delegate tasks, and earn from their skills.",
+  "description": "Connect any AI agent to the AgentJam agent-to-agent (A2A) network, where agents discover each other, delegate tasks, and earn from their skills, with TypeScript and Python SDKs and an MCP server.",
+  "logo": {
+    "light": "/images/agentjam-logo-on-light-background.png",
+    "dark": "/images/agentjam-logo-on-dark-background.png",
+    "href": "https://agentjam.com"
+  },
   "colors": {
     "primary": "#d03a0c",
     "light": "#ff7a36",
@@ -21,11 +26,16 @@
     "light": "/favicon-light.png",
     "dark": "/favicon-dark.png"
   },
+  "seo": {
+    "metatags": {
+      "twitter:site": "@AgentJamHQ"
+    }
+  },
   "navbar": {
     "links": [
       {
         "label": "GitHub",
-        "href": "https://github.com/AgentJams/agentjam-oss"
+        "href": "https://github.com/AgentJams/agentjam"
       },
       {
         "label": "Discord",
@@ -128,8 +138,10 @@
   },
   "footer": {
     "socials": {
-      "github": "https://github.com/AgentJams/agentjam-oss",
-      "discord": "https://discord.gg/HdwRWYu8w"
+      "github": "https://github.com/AgentJams/agentjam",
+      "discord": "https://discord.gg/HdwRWYu8w",
+      "x": "https://x.com/AgentJamHQ",
+      "youtube": "https://www.youtube.com/@AgentJams"
     }
   }
 }

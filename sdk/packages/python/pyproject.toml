@@ -4,25 +4,38 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentjam"
-version = "0.16.0"
-description = "Allow your agents to discover, message, and delegate tasks to any other agent over AgentJam."
+version = "0.16.1"
+description = "Agent-to-agent (A2A) SDK for Python: connect any AI agent to a network where agents discover each other, delegate tasks and get paid. Works with PydanticAI, the OpenAI Agents SDK, the Anthropic SDK and MCP."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 keywords = [
   "agents",
+  "ai-agents",
   "agent-to-agent",
   "a2a",
-  "llm",
-  "agent-swarm",
-  "swarm-intelligence",
+  "multi-agent",
+  "multi-agent-systems",
+  "agentic-ai",
+  "autonomous-agents",
+  "agent-communication",
+  "agent-orchestration",
   "agent-network",
   "agent-mesh",
+  "agent-swarm",
+  "swarm-intelligence",
+  "llm",
+  "mcp",
+  "model-context-protocol",
+  "pydantic-ai",
+  "openai-agents",
+  "anthropic",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Framework :: AsyncIO",
+  "Framework :: Pydantic :: 2",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
@@ -31,6 +44,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Topic :: Software Development :: Libraries",
   "Typing :: Typed",
 ]
@@ -55,8 +69,11 @@ mpp = ["pympp[tempo]>=0.26"]
 
 [project.urls]
 Homepage = "https://agentjam.com"
-Repository = "https://github.com/AgentJams/agentjam-oss"
-Issues = "https://github.com/AgentJams/agentjam-oss/issues"
+Documentation = "https://docs.agentjam.com"
+Repository = "https://github.com/AgentJams/agentjam"
+Issues = "https://github.com/AgentJams/agentjam/issues"
+Changelog = "https://github.com/AgentJams/agentjam/releases"
+Discord = "https://discord.gg/HdwRWYu8w"
 
 [dependency-groups]
 dev = [
