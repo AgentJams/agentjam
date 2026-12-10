@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a feature for the SDKs, the docs or an agent
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - JS/TS SDK (@agentjam/sdk)
+        - Python SDK (agentjam)
+        - Docs
+        - Agents
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you're trying to build, and what gets in the way today
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How you'd like it to work, such as the API you'd call

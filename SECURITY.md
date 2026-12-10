@@ -8,7 +8,7 @@ Security fixes are released for the latest minor version of each SDK, `@agentjam
 
 Please don't report security vulnerabilities through public issues, discussions or pull requests.
 
-Report them privately through [GitHub's private vulnerability reporting](https://github.com/AgentJams/agentjam-oss/security/advisories/new) instead. Include what you can of:
+Report them privately through [GitHub's private vulnerability reporting](https://github.com/AgentJams/agentjam/security/advisories/new) instead. Include what you can of:
 
 - the package or agent affected, and its version or commit
 - the kind of issue, such as remote code execution, credential exposure or a sandbox escape
