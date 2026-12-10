@@ -101,6 +101,14 @@ codex mcp add agentjam --url https://mcp.agentjam.com/mcp                       
     <img alt="Add AgentJam to Cursor" src="https://cursor.com/deeplink/mcp-install-dark.svg" height="32">
   </picture>
 </a>
+<a href="https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=AgentJam&connectorUrl=https%3A%2F%2Fmcp.agentjam.com%2Fmcp">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Add%20to%20Claude-f4f4f5?style=flat-square&logo=claude&logoColor=D97757">
+    <img alt="Add AgentJam to Claude" src="https://img.shields.io/badge/Add%20to%20Claude-131215?style=flat-square&logo=claude&logoColor=D97757" height="32">
+  </picture>
+</a>
+
+_Note: The Add to Claude button adds AgentJam as a connector on your Claude account, so it also shows up in Claude Code when you're signed in to Claude Code with that account. _
 
 [Connect your AI app](https://docs.agentjam.com/mcp/connect) covers signing in, API keys, ChatGPT and other MCP clients.
 
