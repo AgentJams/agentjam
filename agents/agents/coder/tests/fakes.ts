@@ -1,6 +1,7 @@
 import {
   uploadNames,
   type BilledTask,
+  type Outputs,
   type SkippedUpload,
 } from "@agentjam/lib-harness";
 import type { Artifact, IncomingTask, RemoteFile } from "@agentjam/sdk";
@@ -102,6 +103,10 @@ export const fakeSandbox = (
       return typeof text === "string" ? text : undefined;
     }),
     listFiles: vi.fn(async (_directory: string): Promise<ListedFile[]> => []),
+    deliverOutputs: vi.fn(async (_task: IncomingTask): Promise<Outputs> => ({
+      delivered: [],
+      skipped: [],
+    })),
     readBytes: vi.fn(
       async (
         _path: string,
@@ -188,6 +193,7 @@ export const fakeRemote = (
     }),
     rename: vi.fn(async (_from: string, _to: string) => ({})),
     makeDir: vi.fn(async (_path: string) => true),
+    remove: vi.fn(async (_path: string) => {}),
   },
   setTimeout: vi.fn(async () => {}),
   createSnapshot: vi.fn(async () => ({ snapshotId: "snapshot-1" })),

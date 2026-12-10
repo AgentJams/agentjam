@@ -401,6 +401,8 @@ const addressFeedback = async (
           )
         : undefined;
 
+    await sandbox.deliverOutputs(task);
+
     roundReport = reviewRoundReport(
       round,
       pushedSha,

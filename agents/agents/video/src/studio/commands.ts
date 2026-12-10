@@ -22,6 +22,7 @@ import {
   BRIEF_FILE,
   DIRECTOR_LOG_FILE,
   EDIT_PROJECT_FILE,
+  EDITED_FILE,
   FINAL_FILE,
   GATE_FILE,
   GATE_TIMEOUT_MS,
@@ -32,6 +33,7 @@ import {
   REFERENCE_DIR,
   SESSION_DRAFT_FILE,
   SESSION_FILE,
+  SUBTITLES_TYPE,
   TOKENS_FILE,
   UNPACK_TIMEOUT_MS,
   UPLOAD_FILE,
@@ -44,11 +46,14 @@ import {
   savedSessionSchema,
   type Assembly,
   type Base,
+  type Clip,
   type Gate,
   type ProjectDelivery,
   type SavedSession,
 } from "./types.js";
 import {
+  clipArtifact,
+  clipFile,
   EMPTY_ASSEMBLY,
   ingestCommand,
   projectFiles,
@@ -204,6 +209,41 @@ class Commands {
     };
   }
 
+  public async deliverVideos(
+    workspace: Workspace,
+    clips: Clip[],
+    task: IncomingTask,
+  ) {
+    if (clips.length === 0) {
+      await SandboxServices.deliverVideo(
+        workspace,
+        FINAL_FILE,
+        EDITED_FILE,
+        task,
+      );
+
+      return;
+    }
+
+    for (const { name } of clips) {
+      await SandboxServices.deliverVideo(
+        workspace,
+        clipFile(name, "mp4"),
+        clipArtifact(name, "mp4"),
+        task,
+      );
+
+      if (await this.exists(workspace, clipFile(name, "srt"))) {
+        await SandboxServices.deliverFile(
+          workspace,
+          clipFile(name, "srt"),
+          { name: clipArtifact(name, "srt"), mimeType: SUBTITLES_TYPE },
+          task,
+        );
+      }
+    }
+  }
+
   /**
    * Packs the project with `vid pack`, its director's conversation beside it, and delivers it to
    * the task, for a follow-up to change. A project that can't be packed or is too large is left out.
@@ -355,6 +395,10 @@ class Commands {
     } catch {
       return EMPTY_ASSEMBLY;
     }
+  }
+
+  public exists({ sandbox }: Workspace, path: string) {
+    return SandboxCommands.exists(sandbox, workspacePath(path));
   }
 
   public text(

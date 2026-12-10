@@ -2,8 +2,10 @@
 
 `assemble` plays the base, replaces each full shot's span with its render, lays the overlay shots'
 transparent renders on top, mixes any extra audio the timeline lists under the base's own, and
-masters the loudness. The result is exactly as long as the base, so speech never drifts. It records
-what the video was made from in out/assembly.json, so a later look can tell which shots have changed.
+masters the loudness. The result is exactly as long as the base, so speech never drifts. When
+clips.json lists clips, it also cuts each of them from the result (see clips.py), and they are what
+is delivered. It records what the video was made from in out/assembly.json, so a later look can tell
+which shots have changed.
 
 project/timeline.json is optional: {"audio": [{"file": "media/bed.wav", "at": 0, "gain": -18}]},
 with files relative to the project, `at` in seconds of the base and `gain` in dB.
@@ -11,10 +13,13 @@ with files relative to the project, `at` in seconds of the base and `gain` in dB
 
 import hashlib
 import json
+import math
 import re
+import shutil
 import sys
 import time
 
+import clips
 from common import (
     BASE,
     FPS,
@@ -32,6 +37,7 @@ from common import (
     read_json,
     relative,
     run,
+    timestamp,
     write_json,
 )
 from shot import render_state, signature
@@ -46,6 +52,8 @@ LOUDNESS_TOLERANCE_LU = 1.5
 MAX_STILL_SECONDS = 12
 FINAL = OUT / "final.mp4"
 DRAFT = OUT / "draft.mp4"
+ASSEMBLY = OUT / "assembly.json"
+REPORT = OUT / "gate.json"
 UNIFORM = f"fps={FPS},format=yuv420p,setsar=1"
 
 
@@ -148,14 +156,52 @@ def audio_graph(inputs):
     return steps, "[mixed]"
 
 
+def master(joined, output):
+    run([sys.executable, HOME / "quality/master_audio.py", joined, output, TARGET_LUFS, TRUE_PEAK_DBTP], cwd=HOME)
+    joined.unlink()
+
+
+def cut_clips(plan, placed, joined, info, encode):
+    """Cuts each clip from the joined video, masters its sound and times its captions, returning what is recorded of it."""
+
+    made = []
+
+    for clip in plan:
+        cut, tracked = clips.cut(clip, joined, placed[clip["name"]], info, encode)
+        mastered = cut.with_suffix(".mastered.mp4")
+        master(cut, mastered)
+        clips.fit(clip, mastered)
+        clips.write_captions(clip)
+        made.append({**clip, "tracked": tracked})
+        print(f"Cut {clips.describe(clip, tracked, info)}.")
+
+    return made
+
+
+def shot_record(shot):
+    record = {"id": shot["id"], "start": shot["start"], "end": shot["end"], "layer": shot["layer"], "signature": signature(shot)}
+
+    return {**record, "clip": shot["clip"]} if shot.get("clip") else record
+
+
+def footage_hash(info, plan):
+    """Hashes the cut, the sound over it and the clips, which every verdict on the video depends on."""
+
+    made_from = [info["keep"], extra_audio(), *([clips.identity(plan)] if plan else [])]
+
+    return hashlib.sha1(json.dumps(made_from, sort_keys=True).encode()).hexdigest()
+
+
 def assemble(draft, skip_unrendered):
-    """Writes out/final.mp4, or out/draft.mp4 for a quick look, from the base and the shots' renders."""
+    """Writes out/final.mp4 and the clips clips.json lists, or out/draft.mp4 alone for a quick look, from the base and the shots' renders."""
 
     info = base_info()
-    shots = ready_shots(draft, skip_unrendered)
+    plan = clips.load(info)
+    master_shots, placed = clips.place_shots(ready_shots(draft, skip_unrendered), plan, skip_unrendered)
+    kept = [*master_shots, *(shot for clip in plan for shot in placed[clip["name"]])]
     total_frames = int(round(info["duration"] * FPS))
     started = time.monotonic()
-    inputs, steps, video = video_graph(shots, total_frames)
+    inputs, steps, video = video_graph(master_shots, total_frames)
     audio_steps, audio = audio_graph(inputs)
     joined = OUT / "joined.mp4"
     output = DRAFT if draft else FINAL
@@ -170,24 +216,28 @@ def assemble(draft, skip_unrendered):
 
     if draft:
         joined.replace(output)
+        made = []
     else:
-        run([sys.executable, HOME / "quality/master_audio.py", joined, output, TARGET_LUFS, TRUE_PEAK_DBTP], cwd=HOME)
-        joined.unlink()
+        shutil.rmtree(clips.CLIPS_DIR, ignore_errors=True)
+        made = cut_clips(plan, placed, joined, info, encode)
+        master(joined, output)
 
     write_json(
-        OUT / "assembly.json",
+        ASSEMBLY,
         {
             "draft": draft,
             "seconds": round(time.monotonic() - started, 1),
-            "shots": [
-                {"id": shot["id"], "start": shot["start"], "end": shot["end"], "layer": shot["layer"], "signature": signature(shot)}
-                for shot in shots
-            ],
+            "shots": [shot_record(shot) for shot in sorted(kept, key=lambda shot: (shot["start"], shot["id"]))],
             "audio": [extra["file"] for extra in extra_audio()],
-            "footage": hashlib.sha1(json.dumps([info["keep"], extra_audio()], sort_keys=True).encode()).hexdigest(),
+            "footage": footage_hash(info, plan),
+            "clips": made,
         },
     )
-    print(f"Assembled {relative(output)}: {probe(output)['duration']:.2f}s from {len(shots)} shots in {time.monotonic() - started:.0f}s.")
+    print(f"Assembled {relative(output)}: {probe(output)['duration']:.2f}s from {len(kept)} shots in {time.monotonic() - started:.0f}s.")
+
+    if draft and plan:
+        planned = "; ".join(clips.describe(clip, clips.crop_path(clip, info)[1], info) for clip in plan)
+        print(f"Only a full `vid assemble` cuts the clips: {planned}.")
 
 
 def composite(video, layer, at, output):
@@ -202,12 +252,6 @@ def composite(video, layer, at, output):
         "-pix_fmt", "yuv420p", "-c:a", "copy", output,
     )
     print(f"Wrote {output}")
-
-
-def timestamp(seconds):
-    whole = int(seconds)
-
-    return f"{whole // 3600:02d}:{whole % 3600 // 60:02d}:{whole % 60:02d},{int(round((seconds - whole) * 1000)):03d}"
 
 
 def captions(max_words, max_seconds):
@@ -241,30 +285,27 @@ def captions(max_words, max_seconds):
     print(f"Wrote out/captions.srt with {len(cues)} cues.")
 
 
-def gate(video):
-    """Measures a finished video and prints what a viewer would notice: length, blank or frozen stretches, loudness."""
+def measure(video, boundaries):
+    """Runs the film gate over a video, which measures its length, motion, blank stretches and loudness."""
 
-    info = base_info()
-    path = video or FINAL
+    write_json(OUT / "boundaries.json", boundaries)
+    run([sys.executable, HOME / "quality/film_gate.py", video, OUT / "boundaries.json", REPORT], cwd=HOME / "quality")
 
-    if not path.exists():
-        fail(f"There is no {relative(path)} yet: run `vid assemble` first")
+    return read_json(REPORT)
 
-    boundaries = OUT / "boundaries.json"
-    report = OUT / "gate.json"
 
-    write_json(boundaries, sorted({shot["start"] for shot in all_shots()} | {shot["end"] for shot in all_shots()}))
-    run([sys.executable, HOME / "quality/film_gate.py", path, boundaries, report], cwd=HOME / "quality")
+def length_problems(metrics, seconds, span):
+    if abs(metrics["durationSeconds"] - seconds) > 0.1:
+        return [f"It runs {metrics['durationSeconds']}s but {span} runs {seconds}s, so speech would drift."]
 
-    metrics = read_json(report)
+    return []
+
+
+def look_problems(metrics):
+    """What a viewer would notice of a measured video besides its length: blank or frozen stretches, and loudness off target."""
+
     loudness = metrics["loudness"]["integratedLufs"]
-    problems = []
-
-    if abs(metrics["durationSeconds"] - info["duration"]) > 0.1:
-        problems.append(f"It runs {metrics['durationSeconds']}s but the base runs {info['duration']}s, so speech would drift.")
-
-    for start, end in metrics["blankRuns"]:
-        problems.append(f"The picture is blank from {start}s to {end}s.")
+    problems = [f"The picture is blank from {start}s to {end}s." for start, end in metrics["blankRuns"]]
 
     if metrics["longestStillSeconds"] > MAX_STILL_SECONDS:
         problems.append(f"Nothing moves for {metrics['longestStillSeconds']}s at a stretch, which reads as frozen.")
@@ -272,14 +313,60 @@ def gate(video):
     if loudness is None or abs(loudness - TARGET_LUFS) > LOUDNESS_TOLERANCE_LU:
         problems.append(f"Its loudness is {loudness if loudness is not None else 'silent'} LUFS, off the {TARGET_LUFS} LUFS target.")
 
-    write_json(report, {**metrics, "problems": problems})
+    return problems
+
+
+def edges(shots, start=0.0, end=math.inf):
+    """The times shots start and end within a span, in seconds from its start, where a cut is expected."""
+
+    return sorted({round(edge - start, 4) for shot in shots for edge in (shot["start"], shot["end"]) if start <= edge <= end})
+
+
+def summary(name, metrics, problems):
+    return (
+        f"gate {name}: {metrics['durationSeconds']}s, {metrics['loudness']['integratedLufs']} LUFS, "
+        f"longest still {metrics['longestStillSeconds']}s, {len(problems)} problems"
+    )
+
+
+def gate(video):
+    """Measures a finished video and prints what a viewer would notice: length, blank or frozen stretches, loudness.
+
+    With clips, which are what is delivered, the finished video is held only to its length, and each
+    clip to everything, each of its problems led by its name.
+    """
+
+    info = base_info()
+    path = video or FINAL
+
+    if not path.exists():
+        fail(f"There is no {relative(path)} yet: run `vid assemble` first")
+
+    made = [] if video or not ASSEMBLY.exists() else read_json(ASSEMBLY).get("clips", [])
+    shots = all_shots()
+    metrics = measure(path, edges([shot for shot in shots if not shot.get("clip")]))
+    problems = length_problems(metrics, info["duration"], "the base") + ([] if made else look_problems(metrics))
+    lines = [summary(relative(path), metrics, problems)]
+    measured = []
+
+    for clip in made:
+        clip_path = clips.video_file(clip)
+
+        if not clip_path.exists():
+            fail(f"There is no {relative(clip_path)} yet: run `vid assemble` first")
+
+        under = [shot for shot in shots if shot.get("clip") in (None, clip["name"])]
+        clip_metrics = measure(clip_path, edges(under, clip["start"], clip["end"]))
+        clip_problems = length_problems(clip_metrics, round(clip["end"] - clip["start"], 4), "its span of the base") + look_problems(clip_metrics)
+        problems += [f"Clip {clip['name']}: {problem}" for problem in clip_problems]
+        measured.append({"name": clip["name"], **clip_metrics})
+        lines.append(summary(f"clip {clip['name']}", clip_metrics, clip_problems))
+
+    write_json(REPORT, {**metrics, "clips": measured, "problems": problems})
 
     for problem in problems:
         print(f"error: {problem}")
 
-    print(
-        f"gate {relative(path)}: {metrics['durationSeconds']}s, {loudness} LUFS, longest still {metrics['longestStillSeconds']}s, "
-        f"{len(problems)} problems"
-    )
+    print("\n".join(lines))
 
     return not problems

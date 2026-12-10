@@ -32,7 +32,7 @@ export const reviewSchema = z.object({
         where: z
           .string()
           .describe(
-            "The second of the video it shows at, as on the frame's label",
+            "The second of the video it shows at, as on the frame's label, led by the clip's name when the frame is of a clip",
           ),
         issue: z.string().describe("What looks wrong, and what would fix it"),
         broken: z
@@ -52,15 +52,29 @@ export type ReviewDraft = z.infer<typeof reviewSchema>;
 
 export type CraftFinding = ReviewDraft["craft"][number];
 
-/** A shot as it went into the finished video. */
+/** A shot as it went into the finished video, or into the one clip it is laid over. */
 export interface ReviewedShot extends Span {
   id: string;
   layer: string;
+  clip: string | null;
 }
 
-/** A sheet of the finished video's frames across a span, and the ledger rows judged from it. */
+/** A clip delivered in place of the finished video, cut from a span of it, in seconds of the video. */
+export interface ReviewedClip extends Span {
+  name: string;
+  width: number;
+  height: number;
+  durationSeconds: number;
+  loudnessLufs: number | null;
+  /** The name its captions are delivered under, or null when it has none. */
+  captionsFile: string | null;
+}
+
+/** A sheet of frames across a span of the finished video, or of a clip, and the ledger rows judged from it. */
+// INVARIANT: `span` is in seconds of the clip when `clip` names one, and of the video otherwise.
 export interface Strip {
   name: string;
+  clip: string | null;
   span: Span;
   frames: number;
   rows: string[];
@@ -82,6 +96,8 @@ export interface ReviewedVideo {
   addedAudio: string[];
   maxDurationSeconds: number | undefined;
   tokens: string;
+  /** The clips delivered in place of the video, which are all that is judged. Empty for one video. */
+  clips: ReviewedClip[];
 }
 
 export interface ReviewRequest {

@@ -19,6 +19,7 @@ import {
   HYPERFRAMES_ENV,
   HYPERFRAMES_ROOT,
   MAX_VIDEO_BYTES,
+  OUTPUTS_DIR,
   SANDBOX_MEMORY_MIB,
   SANDBOX_TIMEOUT_MS,
   SANDBOX_VCPUS,
@@ -129,6 +130,10 @@ describe("the video workbench", () => {
     vi.spyOn(WorkspaceCommands, "rename").mockResolvedValue(undefined);
     vi.spyOn(WorkspaceCommands, "setTimeout").mockResolvedValue(undefined);
 
+    const emptyDir = vi
+      .spyOn(WorkspaceCommands, "emptyDir")
+      .mockResolvedValue(undefined);
+
     const { workspace, origin } = await SandboxServices.forTask(
       chainedTask("second", "first"),
       "first",
@@ -136,6 +141,7 @@ describe("the video workbench", () => {
 
     expect(origin).toBe("adopted");
     expect(workspace.sandbox.sandboxId).toBe("first");
+    expect(emptyDir).toHaveBeenCalledWith(workspace.sandbox, OUTPUTS_DIR);
   });
 
   it("shuts down the kept sandboxes past their week, including those kept before they carried a workbench tag", async () => {
@@ -200,10 +206,10 @@ describe("sandbox template", () => {
   it("tags the template with a hash of its build, under the configured name", async () => {
     const tag = await templateTag();
 
-    vi.stubEnv("E2B_TEMPLATE", "custom-video");
+    vi.stubEnv("E2B_TEMPLATE", "staging-video");
 
     expect(tag).toMatch(new RegExp(`^[0-9a-f]{${TEMPLATE_TAG_LENGTH}}$`));
-    expect(await templateName()).toBe(`custom-video:${tag}`);
+    expect(await templateName()).toBe(`staging-video:${tag}`);
   });
 
   it("builds the template only when E2B doesn't have that build yet, recording its tag either way", async () => {

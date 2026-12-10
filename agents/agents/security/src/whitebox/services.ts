@@ -31,7 +31,7 @@ import {
   REDACTED,
   SCANNED_SECRETS_FILE,
 } from "../sandbox/constants.js";
-import { workbench } from "../sandbox/services.js";
+import { SandboxServices, workbench } from "../sandbox/services.js";
 import { redacted } from "../sandbox/utils.js";
 import { ToolboxServices } from "../toolbox/services.js";
 import {
@@ -245,7 +245,7 @@ class Services {
 
     await CrewServices.direct({
       model,
-      instructions: this.systemPrompt(),
+      instructions: this.systemPrompt(run.secrets),
       session,
       tools: this.tools(run, session, skills),
       nudge: this.nudge(),
@@ -453,7 +453,7 @@ class Services {
     }
   }
 
-  private async deliver({ task, workspace, reviewed }: WhiteBoxRun) {
+  private async deliver({ task, workspace, reviewed, secrets }: WhiteBoxRun) {
     const { exitCode, output } = await workbench.run(
       workspace,
       `${REPORT_FORCE_COMMAND} --repository ${reviewed.repository}`,
@@ -496,6 +496,8 @@ class Services {
         key: "static-analysis",
       }),
     );
+
+    await SandboxServices.deliverOutputs(workspace, task, secrets);
 
     return {
       reviewed,
@@ -601,7 +603,7 @@ class Services {
     return renderer.render();
   }
 
-  private systemPrompt() {
+  private systemPrompt(secrets: string[]) {
     const renderer = new MarkdownPromptRenderer();
 
     renderer.section("task", (taskSection) => {
@@ -619,6 +621,7 @@ class Services {
               `readSkill tools. It has no network. Its project directory is ${PROJECT_DIR}, and the ` +
               `repository is unpacked in its ${REPO_DIR_NAME}/ directory.`,
           )
+          .text(SandboxServices.outputsGuide(secrets))
           .unorderedList("The sandbox has", (resources) => {
             resources
               .bullet(

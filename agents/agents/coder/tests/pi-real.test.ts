@@ -735,6 +735,7 @@ describe.skipIf(!HAS_PI)(
         maxCents: 100,
         changesDirectory: undefined,
         manifest: undefined,
+        descriptions: [],
       }));
 
       const sandbox = await boot("pullRequest", {

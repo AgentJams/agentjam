@@ -608,7 +608,7 @@ export const investigationTools = (
   }: InvestigationAdapters,
   context: PullContext,
 ): Partial<Record<InvestigationToolName, Tool>> => {
-  // INVARIANT: the tools run on the host, where the network holds the providers' credentials as connections,
+  // INVARIANT: the tools run on the host, where the providers' credentials are platform connections,
   // and write only what they fetched into the sandbox, so no credential ever enters it.
   const logProviders = connected(logs);
   const telemetryProviders = connected(telemetry);

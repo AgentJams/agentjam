@@ -11,6 +11,7 @@ import { posix } from "node:path";
 import type { Footage } from "../brief/types.js";
 import { CANVAS_SIZES } from "../editing/constants.js";
 import type { SourceFootage } from "../editing/types.js";
+import type { ReviewedClip } from "../review/types.js";
 import { SandboxServices } from "../sandbox/services.js";
 import { workspacePath } from "../sandbox/utils.js";
 import type { ShotOutcome } from "../shot/types.js";
@@ -18,6 +19,7 @@ import {
   ASK_FILE_TYPES,
   BUDGET_FOOTAGE_SECONDS,
   CEILING_MS,
+  CLIPS_DIR,
   EXTRA_MS_PER_FOOTAGE_SECOND,
   MAX_CEILING_MS,
   MAX_STUDIO_COST_CENTS,
@@ -29,6 +31,8 @@ import {
 import type {
   Assembly,
   Base,
+  Clip,
+  Gate,
   SavedSession,
   Session,
   Stage,
@@ -79,7 +83,37 @@ export const savedSession = (session: Session): SavedSession => ({
   messages: withoutImages(session.messages),
 });
 
-export const EMPTY_ASSEMBLY: Assembly = { shots: [], audio: [], footage: "" };
+export const EMPTY_ASSEMBLY: Assembly = {
+  shots: [],
+  audio: [],
+  footage: "",
+  clips: [],
+};
+
+export const clipFile = (name: string, extension: "mp4" | "srt") =>
+  `project/${CLIPS_DIR}/${name}.${extension}`;
+
+export const clipArtifact = (name: string, extension: "mp4" | "srt") =>
+  `clip-${name}.${extension}`;
+
+export const toReviewedClip = (
+  { name, start, end, width, height }: Clip,
+  gate: Gate | undefined,
+  hasCaptions: boolean,
+): ReviewedClip => {
+  const measured = gate?.clips.find((clip) => clip.name === name);
+
+  return {
+    name,
+    start,
+    end,
+    width,
+    height,
+    durationSeconds: measured?.durationSeconds ?? end - start,
+    loudnessLufs: measured?.loudness.integratedLufs ?? null,
+    captionsFile: hasCaptions ? clipArtifact(name, "srt") : null,
+  };
+};
 
 const shotSignature = ({ shots }: Assembly, id: string) =>
   shots.find((shot) => shot.id === id)?.signature;

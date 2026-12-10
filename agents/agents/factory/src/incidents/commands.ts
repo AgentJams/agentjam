@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import {
+  ALERT_REPEAT_STATUSES,
   DUPLICATE_CANDIDATE_STATUSES,
   INCIDENT_ID_PATTERN,
 } from "./constants.js";
@@ -27,6 +28,7 @@ class Commands {
     title,
     fingerprint,
     errorType,
+    alertKey,
   }: IncidentReport): Promise<IncidentRecord> {
     const incident = await IncidentModel.create({
       principal,
@@ -38,9 +40,27 @@ class Commands {
       lastReportedAt: new Date(),
       ...(fingerprint === undefined ? {} : { fingerprint }),
       ...(errorType === undefined ? {} : { errorType }),
+      ...(alertKey === undefined ? {} : { alertKey }),
     });
 
     return incident.toObject();
+  }
+
+  public findByAlertKey(
+    principal: string,
+    repository: string,
+    alertKey: string,
+    since: Date,
+  ): Promise<IncidentRecord | null> {
+    return IncidentModel.findOne({
+      principal,
+      repository,
+      alertKey,
+      status: { $in: ALERT_REPEAT_STATUSES },
+      updatedAt: { $gte: since },
+    })
+      .sort({ updatedAt: -1 })
+      .lean();
   }
 
   public findByFingerprint(

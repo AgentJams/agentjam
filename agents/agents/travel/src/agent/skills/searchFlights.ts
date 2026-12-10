@@ -64,7 +64,9 @@ const description = () => {
     skillSection.subsection("Description", (subsection) => {
       subsection.text(
         `Searches airlines for flight offers, free of charge, and returns up to ${MAX_OFFER_LIMIT} ` +
-          "of them, cheapest or shortest first.",
+          "of them, cheapest or shortest first, in offers.json. Each offer has an offerId, totalAmount, " +
+          "estimatedBookingChargeCents and expiresAt, and stops being bookable at its expiresAt, often " +
+          "within 30 minutes, so show the offers to your human and collect each passenger's details promptly.",
       );
     });
   });

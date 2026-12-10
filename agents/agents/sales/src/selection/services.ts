@@ -193,6 +193,8 @@ class Services {
         );
       }
 
+      await SandboxServices.deliverOutputs(workspace, task);
+
       return selection;
     } finally {
       await this.release(workspace, task);
@@ -654,6 +656,8 @@ class Services {
               }
             },
           );
+
+          subsection.text(SandboxServices.outputsGuide());
         })
         .subsection("Resources", (subsection) => {
           subsection.unorderedList("You have the following tools", (tools) => {

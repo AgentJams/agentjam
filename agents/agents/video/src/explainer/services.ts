@@ -654,7 +654,7 @@ class Services {
     };
 
     // WARNING: the video goes out before the project the task returns, since a recap lists the newest
-    // artifacts first and a follow-up's recap leaves out those past the network's limit on files.
+    // artifacts first and a follow-up's recap leaves out those past the platform's limit on files.
     await SandboxServices.deliverVideo(
       workspace,
       cut.videoPath,

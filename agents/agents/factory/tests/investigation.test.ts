@@ -75,6 +75,7 @@ const fakeTask = () => ({
   chain: { root: "task-1" },
   signal: new AbortController().signal,
   update: vi.fn(async () => {}),
+  deliver: vi.fn(async () => {}),
   step: constructFakeStep([]),
   incrementCost: vi.fn(),
 });
@@ -228,6 +229,26 @@ describe("InvestigationServices.gatherEvidence", () => {
     expect(promptText(first!)).toContain("log-analysis: How to read logs");
     expect(promptText(second!)).toContain('\\"rows\\":1');
     expect(promptText(second!)).not.toContain(LOG_LINE.repeat(2));
+  });
+
+  it("delivers the files the model put in its outputs, which evidence.zip leaves out", async () => {
+    const sandbox = openSandbox();
+    const model = scripted(ledger(RELEASE), finish("h1"));
+    const { outputs } = WORKSPACE_LAYOUT;
+
+    sandbox.files.set(`${outputs}/error-rate.png`, new Uint8Array([1, 2]));
+
+    const { task } = await investigate(model);
+
+    expect(task.deliver).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        options: expect.objectContaining({ key: "output-error-rate.png" }),
+      }),
+    );
+
+    expect(promptText(model.doGenerateCalls[0]!)).toContain(
+      `Anything you write to ${outputs}/ is delivered`,
+    );
   });
 
   it("copies the requester's files beside the case, outside evidence.zip, and lists them in the opening", async () => {

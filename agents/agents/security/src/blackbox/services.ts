@@ -174,6 +174,8 @@ class Services {
         accounts: logins.length,
       });
 
+      await SandboxServices.deliverOutputs(workspace, task, secrets);
+
       return { report };
     });
   }
@@ -261,7 +263,10 @@ class Services {
       () =>
         CrewServices.direct({
           model,
-          instructions: this.systemPrompt(plan, policy, skills, clock),
+          instructions: this.systemPrompt(plan, policy, skills, {
+            clock,
+            secrets,
+          }),
           session,
           tools: this.tools(run, session, skills),
           nudge: this.nudge(),
@@ -405,8 +410,8 @@ class Services {
     name: string,
     secrets: string[],
   ) {
-    // INVARIANT: every file that leaves the sandbox for the requester passes through here or
-    // `SandboxServices.deliverAudit`, which take the test account's password out of it.
+    // INVARIANT: every file that leaves the sandbox for the requester passes through here,
+    // `SandboxServices.deliverAudit` or `SandboxServices.deliverOutputs`, which take the test account's password out of it.
     const text = await workbench.readFile(workspace, name);
 
     if (text === undefined) {
@@ -436,7 +441,7 @@ class Services {
     { changes }: BlackBoxTestPlan,
     policy: ProxyPolicy,
     skills: Skill[],
-    clock: Clock,
+    { clock, secrets }: { clock: Clock; secrets: string[] },
   ) {
     const { origin } = policy;
     const renderer = new MarkdownPromptRenderer();
@@ -465,6 +470,7 @@ class Services {
               `tools. Its project directory is ${PROJECT_DIR}. It is fresh and yours alone, so you start ` +
               "signed out with no cookies.",
           )
+          .text(SandboxServices.outputsGuide(secrets))
           .text(
             `The sandbox reaches only ${origin}. Every request leaves through a proxy that refuses any ` +
               `other host, forwards only ${policy.methods.join(", ")}, holds requests to ` +

@@ -45,10 +45,11 @@ const description = () => {
       })
       .subsection("Result", (subsection) => {
         subsection.text(
-          'Each run delivers email.json: {"messageId","from","to","subject","date","bodyText","labels"}, ' +
-            "where labels lists the categories the email matched, in the order the categories are listed, " +
-            "and bodyText is its plain text body, truncated to keep the file within 64 KB. The same object " +
-            "is the run's structured output, so a follow-up can match on it, such as " +
+          "Each run's result says which labels it added to the email. It also delivers the file email.json: " +
+            '{"messageId","from","to","subject","date","bodyText","labels"}, where labels lists the categories ' +
+            "the email matched, in the order the categories are listed, and bodyText is its plain text body, " +
+            "truncated to keep the file within 64 KB. A follow-up receives email.json as an attachment. The " +
+            "same object is the run's structured output, so a follow-up can match on it, such as " +
             '{"labels":"bug"} for every email labeled bug, whatever its other labels.',
         );
       });

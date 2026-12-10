@@ -21,6 +21,7 @@ import {
   ACCOUNT_FILE,
   AUDIT_RESET_SCRIPT,
   LOCKDOWN_STEPS,
+  OUTPUTS_DIR,
   POLICY_FILE,
   SKILLS_DIR,
   UPLOADS_DIR,
@@ -565,6 +566,37 @@ describe("the assessment in its sandbox", () => {
     expect(
       delivered.filter(({ text }) => text.includes("[redacted]")),
     ).toHaveLength(4);
+  });
+
+  it("delivers the text files the director put in its outputs after its own, without the password", async () => {
+    const { task, delivered } = fakeTask();
+    const enclosure = stubAssessment();
+
+    enclosure.files.set(
+      `${OUTPUTS_DIR}/requests.json`,
+      `{"password":"${LOGIN.password}"}`,
+    );
+
+    enclosure.files.set(`${OUTPUTS_DIR}/login.png`, new Uint8Array([1, 2]));
+    models = createMockModels(() => NO_LOGIN);
+
+    await BlackBoxServices.runBlackBoxTest(models.model, task, plan);
+
+    expect(delivered.map(({ name }) => name)).toEqual([
+      ...ARTIFACT_NAMES.slice(0, -1),
+      "requests.json",
+      "traffic.jsonl",
+    ]);
+
+    expect(delivered.at(-2)!.text).toBe('{"password":"[redacted]"}');
+
+    expect(task.update).toHaveBeenCalledWith(
+      expect.stringContaining("Didn't deliver login.png: Only text files"),
+    );
+
+    expect(promptOf(models.director)).toContain(
+      `Anything you write to ${OUTPUTS_DIR}/ is delivered`,
+    );
   });
 
   it("tells the director why finish was refused, and delivers once it is put right", async () => {

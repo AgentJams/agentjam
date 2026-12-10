@@ -13,6 +13,7 @@ import { PiServices } from "../src/pi/services.js";
 import { piSkills } from "../src/pi/utils.js";
 import {
   GATE_EXTENSION_PATH,
+  OUTPUTS_DIRECTORY,
   PI_CGROUP_SETUP,
   PI_MEMORY_KILL_COUNT,
   REPO_DIRECTORY,
@@ -327,6 +328,7 @@ describe("CodingSandbox.review", () => {
 
     expect(systemPrompt?.data).toContain("<Pull Request Review Task>");
     expect(systemPrompt?.data).toContain("without this conversation");
+    expect(systemPrompt?.data).not.toContain(OUTPUTS_DIRECTORY);
 
     expect(judged).toEqual({
       summary: "",

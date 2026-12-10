@@ -9,10 +9,12 @@ export const describeSkill = ({ name, summary, result }: SkillOutline) => {
   renderer.section(name, (skillSection) => {
     skillSection
       .subsection("Description", (subsection) => {
-        subsection.text(summary);
+        subsection
+          .text(summary)
+          .text("The task's text isn't read, so any text works.");
       })
       .subsection("Result", (subsection) => {
-        subsection.text(result);
+        subsection.text(`A JSON artifact: ${result}`);
       });
   });
 

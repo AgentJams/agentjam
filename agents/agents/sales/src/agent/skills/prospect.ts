@@ -1,7 +1,6 @@
 import {
   CHAIN_FILES_NOTE,
   DEFAULT_UPLOAD_LIMITS,
-  keptSandboxText,
   uploadLimitsText,
   UploadServices,
 } from "@agentjam/lib-harness";
@@ -62,7 +61,7 @@ export const prospect = defineSkill({
       "company or website, and any of industry, size, location, contact and title: it profiles the list, " +
       "searches for similar people at similar companies, and leaves out everyone who works at a listed customer. " +
       `Other attached files, such as notes on the product, are copied into its sandbox to read, ${uploadLimitsText(DEFAULT_UPLOAD_LIMITS)}, ` +
-      `and go on to ${RESEARCH_AGENT_NAME} with any research it asks for. ${CHAIN_FILES_NOTE} ${keptSandboxText()}`,
+      `and go on to ${RESEARCH_AGENT_NAME} with any research it asks for. ${CHAIN_FILES_NOTE}`,
     result: PROSPECT_REPORT_FORMAT,
   }),
   input: prospectInputSchema,

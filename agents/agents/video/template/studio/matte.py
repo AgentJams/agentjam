@@ -26,6 +26,7 @@ from common import (
     load_shot,
     read_json,
     require_footage,
+    require_own_frames,
     shot_dir,
     write_json,
 )
@@ -181,6 +182,8 @@ def cutout(shot_id):
 
     shot = load_shot(shot_id)
     directory = shot_dir(shot_id)
+
+    require_own_frames(shot, "cut out")
     spans = source_spans(shot["start"], shot["end"])
     chunks = sorted({index for first, count in spans for index in range(first // CHUNK_FRAMES, (first + count - 1) // CHUNK_FRAMES + 1)})
     size = (shot["width"], shot["height"])

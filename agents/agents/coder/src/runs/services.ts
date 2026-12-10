@@ -32,14 +32,15 @@ import {
   pullRequestBody,
   pullRequestInfoArtifact,
   pullRequestsInfoArtifact,
+  recordingArtifact,
   report,
   resultReport,
   screenshotArtifact,
   taskKey,
   verificationNotes,
   withChangesNote,
+  withMedia,
   withReviewsHint,
-  withScreenshots,
 } from "../agent/utils.js";
 import { TaskCheckpointCommands } from "../checkpoints/commands.js";
 import type {
@@ -99,8 +100,10 @@ import {
 } from "../splits/utils.js";
 import { SteeringServices } from "../steering/services.js";
 import { countChanges } from "../steering/utils.js";
+import { WEBM_FLAW } from "../task/constants.js";
 import { TaskServices } from "../task/services.js";
-import type { TaskBrief } from "../task/types.js";
+import type { Media, Recording, Recordings, TaskBrief } from "../task/types.js";
+import { openWebm } from "../task/utils.js";
 import type {
   BranchPlan,
   Reconnection,
@@ -248,6 +251,9 @@ class Services {
         });
       }
 
+      const media = await this.deliverMedia(task, sandbox);
+      await sandbox.deliverOutputs(task);
+
       const { result, pullRequest } =
         checkpoint?.result !== undefined && checkpoint.pullRequest
           ? { result: checkpoint.result, pullRequest: checkpoint.pullRequest }
@@ -258,6 +264,7 @@ class Services {
               plan,
               input,
               pushed,
+              media,
             );
 
       const info = {
@@ -291,15 +298,10 @@ class Services {
         return report(isWatched ? steered : withReviewsHint(steered, info));
       };
 
-      const shots = await TaskServices.screenshots(sandbox);
-      const shown = withScreenshots(result, shots);
+      const shown = withMedia(result, media);
 
       await task.deliver(pullRequestInfoArtifact(info));
       await task.deliver(reported(shown));
-
-      for (const shot of shots.taken) {
-        await task.deliver(screenshotArtifact(shot));
-      }
 
       if (pushed.acceptance) {
         await task.deliver(acceptanceArtifact(pushed.acceptance));
@@ -408,8 +410,16 @@ class Services {
     }
 
     if ((await sandbox.commitCountSinceCheckout()) === 0) {
+      const media = await this.deliverMedia(task, sandbox);
+      await sandbox.deliverOutputs(task);
+
       await task.deliver(
-        report(resultReport("No changes were made.", summaries(), notes)),
+        report(
+          withMedia(
+            resultReport("No changes were made.", summaries(), notes),
+            media,
+          ),
+        ),
       );
 
       return undefined;
@@ -701,6 +711,9 @@ class Services {
     const token = await task.credentials(githubOAuth);
     let published: PublishedPullRequest[] = [];
 
+    const media = await this.deliverMedia(task, sandbox);
+    await sandbox.deliverOutputs(task);
+
     const saveRecords = (done: SplitPullRequest[]) =>
       TaskCheckpointCommands.savePullRequests(taskKey(task), [
         ...done,
@@ -751,6 +764,7 @@ class Services {
                     : undefined,
                 linksIssue: entry === planned.at(-1),
                 summary: coded.summary,
+                media,
               },
             );
 
@@ -792,7 +806,6 @@ class Services {
       );
 
     const [bottom] = published;
-    const shots = await TaskServices.screenshots(sandbox);
 
     const result = resultReport(
       splitOutcome(published, input.draft),
@@ -800,7 +813,7 @@ class Services {
       coded.notes,
     );
 
-    const shown = withScreenshots(result, shots);
+    const shown = withMedia(result, media);
 
     if (bottom) {
       await task.deliver(
@@ -820,10 +833,6 @@ class Services {
     );
 
     await task.deliver(reported(shown));
-
-    for (const shot of shots.taken) {
-      await task.deliver(screenshotArtifact(shot));
-    }
 
     if (coded.acceptance) {
       await task.deliver(acceptanceArtifact(coded.acceptance));
@@ -863,11 +872,13 @@ class Services {
       stackedOn,
       linksIssue,
       summary,
+      media,
     }: {
       entry: PlannedPullRequest;
       stackedOn: PullRequestInfo | undefined;
       linksIssue: boolean;
       summary: string;
+      media: Media;
     },
   ) {
     const description = await sandbox.readTextFile(entry.descriptionPath);
@@ -888,6 +899,7 @@ class Services {
           description ?? summary,
           stackedOn,
           linksIssue ? linkIssue : undefined,
+          media,
         ),
         head: entry.branch,
         base: entry.baseBranch,
@@ -973,6 +985,7 @@ class Services {
     plan: BranchPlan,
     input: ImplementChangeInput,
     { summary, notes }: PushedChanges,
+    media: Media,
   ): Promise<PublishedResult> {
     const { text, pullRequest } = await this.publish(
       task,
@@ -982,6 +995,7 @@ class Services {
       plan,
       input,
       summary,
+      media,
     );
 
     const published = {
@@ -1076,12 +1090,52 @@ class Services {
 
       const summaries = runs.map(({ summary }) => summary).filter(Boolean);
 
+      await sandbox.deliverOutputs(task);
+
       await deliver(
         sandbox,
         { ...(runs.at(-1) ?? run), summary: summaries.join("\n\n") },
         repository,
       );
     });
+  }
+
+  public async deliverMedia(
+    task: IncomingTask,
+    sandbox: CodingSandbox,
+  ): Promise<Media> {
+    const shots = await TaskServices.screenshots(sandbox);
+
+    for (const shot of shots.taken)
+      await task.deliver(screenshotArtifact(shot));
+
+    const recordings = await this.deliverRecordings(
+      task,
+      await TaskServices.recordings(sandbox),
+    );
+
+    return { shots, recordings };
+  }
+
+  private async deliverRecordings(
+    task: IncomingTask,
+    { taken, skipped, otherFiles }: Recordings,
+  ): Promise<Recordings> {
+    const delivered: Recording[] = [];
+    const refused = [...skipped];
+
+    for (const recording of taken) {
+      const video = await openWebm(recording.stream);
+
+      if (video === undefined) {
+        refused.push({ name: recording.name, reason: WEBM_FLAW });
+      } else {
+        await task.deliver(recordingArtifact({ ...recording, stream: video }));
+        delivered.push(recording);
+      }
+    }
+
+    return { taken: delivered, skipped: refused, otherFiles };
   }
 
   /**
@@ -1449,6 +1503,8 @@ class Services {
    * @param plan The pull request target and its branches.
    * @param input The task's input, with the draft, labels and linked issue options.
    * @param summary pi's summary, the body when pi wrote no description file.
+   * @param media The screenshots and recordings delivered with the task, which a new pull request's
+   * body mentions.
    * @return The pull request, and what was opened or updated, written for the requester, noting
    * labels that couldn't be added.
    */
@@ -1460,6 +1516,7 @@ class Services {
     { target, baseBranch, branch }: BranchPlan,
     { draft, labels, linkIssue }: ImplementChangeInput,
     summary: string,
+    media: Media,
   ) {
     if (target.kind === "existing") {
       const { number, url } = target.pullRequest;
@@ -1490,6 +1547,7 @@ class Services {
           description ?? summary,
           target.stackedOn,
           linkIssue,
+          media,
         ),
         head: branch,
         base: baseBranch,

@@ -8,6 +8,8 @@ export const SANDBOX_HOME = `/home/${SANDBOX_USER}`;
 
 export const REPO_DIRECTORY = `${SANDBOX_HOME}/repo`;
 
+export const OUTPUTS_DIRECTORY = `${SANDBOX_HOME}/outputs`;
+
 export const TRANSFER_DIRECTORY = `${SANDBOX_HOME}/.agentjam/transfer.git`;
 
 export const REPO_SETUP_SCRIPT = ".agentjam/setup.sh";

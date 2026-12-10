@@ -30,6 +30,7 @@
     "@agentjam/lib-traces": "workspace:*",
     "@agentjam/sdk": "catalog:",
     "@typegoose/typegoose": "catalog:",
+    "ai": "catalog:",
     "dotenv": "catalog:",
     "mongoose": "catalog:",
     "zod": "catalog:"

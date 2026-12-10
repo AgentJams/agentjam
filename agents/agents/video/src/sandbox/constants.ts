@@ -11,11 +11,14 @@ export const UNTAGGED_KEPT_METADATA = { keepable: "true" };
 
 export const WORKSPACE_DIR = "/home/user/video";
 
+export const OUTPUTS_DIR = `${WORKSPACE_DIR}/outputs`;
+
 export const WORKSPACE_LAYOUT = {
   root: WORKSPACE_DIR,
   project: WORKSPACE_DIR,
   skills: `${WORKSPACE_DIR}/skills`,
   uploads: `${WORKSPACE_DIR}/uploads`,
+  outputs: OUTPUTS_DIR,
 };
 
 export const COMMAND_ENVS = { PYTHONPATH: WORKSPACE_DIR, NO_COLOR: "1" };
@@ -51,6 +54,7 @@ export const HELPER_FILES = [
   "studio/kit.js",
   "studio/check.py",
   "studio/assemble.py",
+  "studio/clips.py",
   "studio/vid.py",
 ];
 

@@ -3,6 +3,7 @@ import {
   refusalsNote as harnessRefusalsNote,
   type Budget,
 } from "@agentjam/lib-harness";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -19,6 +20,7 @@ import {
   ANSWER_FILE_PATH,
   MAX_FINISH_REFUSALS,
   PLAN_FILE_PATH,
+  PULL_REQUEST_BODY_FILE_PATH,
   PULL_REQUEST_DESCRIPTIONS_DIRECTORY,
   PULL_REQUESTS_FILE_PATH,
   REVIEWER_BUDGET,
@@ -38,6 +40,8 @@ import {
 import {
   CALLS_ALLOWED_PAST_CEILING,
   CHANGE_MESSAGE_TYPE,
+  DESCRIPTION_REFUSAL_FILE,
+  DEV_SUBCOMMANDS,
   GATE_FILE,
   GATE_FLAG,
 } from "../template/extension/constants.js";
@@ -58,13 +62,16 @@ import type {
 import {
   acceptanceFlaws,
   clockNote,
+  devInvocations,
   ledgerProblem,
   manifestFlaws,
   outputsProblem,
   parseOptions,
   planFlaws,
   refusalsNote,
+  tracksOwnDev,
 } from "../template/extension/utils.js";
+import { DEV_DIRECTORY, HAS_PYTHON } from "./scripts.js";
 
 const PASSED: CommandResult = {
   code: 0,
@@ -1291,5 +1298,261 @@ describe("the gate's manifest check", () => {
     expect(
       parseOptions(JSON.stringify({ ...options(), manifest: { file: 1 } })),
     ).toBeUndefined();
+  });
+});
+
+const LS_FILES = ["ls-files", "--stage", "--", "dev", "bin/dev"];
+
+const LINT_RERUN = "cd services/api && pnpm run lint";
+
+const TEST_RERUN =
+  "cd services/api && pnpm exec vitest run tests/coupons.test.ts";
+
+const descriptionFile = () => path.join(root, "pull_request.md");
+
+const descriptionsDirectory = () => path.join(root, "pull_requests");
+
+const describeChange = (testing: string, file = descriptionFile()) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+
+  writeFileSync(
+    file,
+    `## Summary\n\nTrims coupon codes.\n\n## Testing\n\n${testing}\n`,
+  );
+};
+
+const recordDevRuns = () => {
+  writeFileSync(
+    path.join(taskDirectory, "checks.json"),
+    JSON.stringify({
+      results: [
+        {
+          project: "services/api",
+          command: "pnpm run lint",
+          rerun: LINT_RERUN,
+        },
+        {
+          project: ".",
+          command: "git hook run pre-commit",
+          rerun: "git hook run pre-commit",
+        },
+      ],
+    }),
+  );
+
+  writeFileSync(
+    path.join(taskDirectory, "prove.json"),
+    JSON.stringify({ command: TEST_RERUN, rerun: TEST_RERUN }),
+  );
+};
+
+const describing = (
+  overrides: Partial<GateOptions> = {},
+  exec: (args: string[]) => CommandResult = () => PASSED,
+) =>
+  load(
+    options({
+      descriptions: [descriptionFile(), descriptionsDirectory()],
+      ...overrides,
+    }),
+    exec,
+  );
+
+describe("the gate's description check", () => {
+  it.each([
+    "I did a dev check regarding the coupon codes, and dev prove showed the test fails without the fix.",
+    "- `pnpm dev`: the checkout page loads.",
+    "- `npm run dev`: the checkout page loads.",
+    "- Started the app with `dev`, the repository's script.",
+    "```sh\npnpm dev\n```",
+    "- `dev check: passed` was printed.",
+  ])(
+    "passes %j, which runs no command of the sandbox's dev",
+    async (testing) => {
+      describeChange(testing);
+
+      const pi = describing();
+
+      expect(await pi.settle()).toBeUndefined();
+      expect(pi.ran).toEqual([]);
+    },
+  );
+
+  it.each([
+    "- `dev check`: passed.",
+    "- `dev prove --test tests/codes.test.ts -- bash -lc 'pnpm test'`: the test fails without the fix.",
+    "```console\n$ dev prove --test tests/codes.test.ts -- pnpm exec vitest run tests/codes.test.ts\n```",
+    "~~~\ndev check --only test\n~~~",
+  ])(
+    "refuses %j once, listing the commands dev ran to cite instead",
+    async (testing) => {
+      describeChange(testing);
+      recordDevRuns();
+
+      const pi = describing({ maxRefusals: 1 });
+      const refused = await pi.settle();
+
+      expect(refused).toMatchObject({
+        continue: true,
+        entries: [{ type: "custom_message", display: false }],
+      });
+
+      expect(refusal(refused)).toMatch(
+        /^You aren't finished: the pull request description cites `dev`/,
+      );
+
+      expect(refusal(refused)).toContain(`- ${descriptionFile()}: \`dev `);
+
+      expect(refusal(refused)).toContain(
+        `were:\n  ${LINT_RERUN}\n  git hook run pre-commit\n  ${TEST_RERUN}\n`,
+      );
+
+      expect(refusal(refused)).not.toContain("can be refused");
+      expect(pi.ran).toEqual([LS_FILES]);
+      expect(await pi.settle()).toBeUndefined();
+    },
+  );
+
+  it("names each invocation it finds, and only those", () => {
+    expect(
+      devInvocations(
+        [
+          "Ran `dev check` and `dev scan --secrets`, then `pnpm dev`.",
+          "```",
+          "$ dev ledger",
+          "npm run dev",
+          "  dev detect --json",
+          "```",
+          "Then `dev` and dev prove in prose.",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "dev check",
+      "dev scan --secrets",
+      "dev ledger",
+      "dev detect --json",
+    ]);
+  });
+
+  it("checks every description of a change split into several pull requests", async () => {
+    const split = path.join(descriptionsDirectory(), "ui.md");
+
+    describeChange("- `pnpm exec vitest run`: passed.");
+    describeChange("- `dev check`: passed.", split);
+
+    const refused = refusal(await describing().settle());
+
+    expect(refused).toContain(`- ${split}: \`dev check\``);
+    expect(refused).not.toContain(`- ${descriptionFile()}:`);
+    expect(refused).toContain("`dev` recorded no command it ran");
+  });
+
+  it("passes a repository that tracks a dev executable of its own", async () => {
+    describeChange("- `dev check`: passed.");
+
+    const pi = describing({}, (args) =>
+      args[0] === "ls-files"
+        ? {
+            ...PASSED,
+            stdout:
+              "100755 e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 0\tbin/dev\n",
+          }
+        : PASSED,
+    );
+
+    expect(await pi.settle()).toBeUndefined();
+    expect(pi.ran).toEqual([LS_FILES]);
+
+    expect(tracksOwnDev("120000 abc 0\tdev\n")).toBe(true);
+    expect(tracksOwnDev("100644 abc 0\tdev\n")).toBe(false);
+    expect(tracksOwnDev("100755 abc 0\tdev/setup.sh\n")).toBe(false);
+    expect(tracksOwnDev("")).toBe(false);
+  });
+
+  it("never refuses twice in a task, nor counts its refusal against the finish's", async () => {
+    describeChange("- `dev check`: passed.");
+
+    const pi = describing({ checks: true, maxRefusals: 1 }, (args) =>
+      args[0] === "check" ? FAILED : { ...PASSED, stdout: "" },
+    );
+
+    const described = await pi.settle();
+
+    expect(refusal(described)).toContain("cites `dev`");
+
+    expect(pi.outcome()).toEqual({
+      finished: false,
+      forced: false,
+      refusals: 0,
+      overridden: [],
+    });
+
+    expect(existsSync(path.join(taskDirectory, DESCRIPTION_REFUSAL_FILE))).toBe(
+      true,
+    );
+
+    const checked = refusal(await pi.settle());
+
+    expect(checked).toContain("`dev check` failed");
+
+    expect(checked).toContain(
+      "The next finish delivers the work as it stands.",
+    );
+
+    expect(await pi.settle()).toBeUndefined();
+
+    expect(pi.outcome()).toMatchObject({
+      finished: true,
+      forced: true,
+      refusals: 1,
+      overridden: [expect.stringContaining("`dev check` failed")],
+    });
+
+    const restarted = describing();
+
+    expect(await restarted.settle()).toBeUndefined();
+    expect(restarted.ran).toEqual([]);
+  });
+
+  it("lets a run whose time is up deliver its description as it stands", async () => {
+    describeChange("- `dev check`: passed.");
+
+    const pi = describing({ ceilingMs: 0 });
+
+    expect(await pi.settle()).toBeUndefined();
+    expect(pi.ran).toEqual([]);
+  });
+
+  it("is only asked of a run that writes pull request descriptions", () => {
+    expect(PiServices.gate("pullRequest", true, ANCHOR).descriptions).toEqual([
+      PULL_REQUEST_BODY_FILE_PATH,
+      PULL_REQUEST_DESCRIPTIONS_DIRECTORY,
+    ]);
+
+    expect(
+      PiServices.gate("investigation", false, ANCHOR).descriptions,
+    ).toEqual([]);
+
+    expect(
+      PiServices.reviewerGate(REVIEWER_BUDGET.pricedAt).descriptions,
+    ).toEqual([]);
+
+    expect(
+      parseOptions(JSON.stringify({ ...options(), descriptions: [1] })),
+    ).toBeUndefined();
+  });
+
+  it.skipIf(!HAS_PYTHON)("knows every subcommand the dev CLI has", () => {
+    const { stdout } = spawnSync(
+      "python3",
+      [path.join(DEV_DIRECTORY, "dev.py"), "--help"],
+      { encoding: "utf8", env: { ...process.env, COLUMNS: "200" } },
+    );
+
+    const subcommands = [...stdout.matchAll(/^ {4}([a-z]+)\s/gm)].map(
+      ([, name]) => name,
+    );
+
+    expect(subcommands).toEqual(DEV_SUBCOMMANDS);
   });
 });

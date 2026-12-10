@@ -268,6 +268,31 @@ describe("Write Postmortem", () => {
     expect(promptText(model.doGenerateCalls[0]!)).toContain(PULL_REQUEST_URL);
   });
 
+  it("delivers the files the writer put in its outputs before the postmortem", async () => {
+    vi.stubEnv("E2B_API_KEY", "e2b-test-key");
+
+    const sandbox = stubSandbox();
+    const model = scriptedModel(WRITE_POSTMORTEM);
+    const incident = await seedCasefile();
+    const { outputs } = WORKSPACE_LAYOUT;
+
+    sandbox.files.set(`${outputs}/timeline.csv`, "at,event\n");
+    network = await connectFactoryNetwork(model);
+
+    const artifacts = await writePostmortem({
+      incident: incident._id.toString(),
+    });
+
+    expect(artifacts.map(({ name }) => name)).toEqual([
+      "timeline.csv",
+      "postmortem.md",
+    ]);
+
+    expect(promptText(model.doGenerateCalls[0]!)).toContain(
+      `Anything you write to ${outputs}/ is delivered`,
+    );
+  });
+
   it("starts from the skill's starter document and refuses a finish that leaves a part of it unfilled", async () => {
     vi.stubEnv("E2B_API_KEY", "e2b-test-key");
 

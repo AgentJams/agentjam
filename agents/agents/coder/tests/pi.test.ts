@@ -34,6 +34,7 @@ import type { PiCommand, PiJob, PiSessionStart } from "../src/pi/types.js";
 import { piSkills, reduceGateBudget, sessionId } from "../src/pi/utils.js";
 import {
   GATE_EXTENSION_PATH,
+  OUTPUTS_DIRECTORY,
   SANDBOX_TIMEOUT_MS,
 } from "../src/sandbox/constants.js";
 import {
@@ -972,6 +973,41 @@ describe("repository conventions and questions", () => {
     expect(prompt).toContain(
       "at most 8 screenshots of at most 4 MiB each and 2 recordings of at most 200 MiB each",
     );
+  });
+
+  it("has an investigation show the problem happening, within what the agent delivers", () => {
+    const prompt = PiServices.systemPrompt({
+      ...context,
+      job: "investigation",
+      keepsSession: false,
+    });
+
+    expect(prompt).toContain(
+      "`dev record <url> --name <name> --seconds <n>` for motion",
+    );
+
+    expect(prompt).toContain("mention each in your summary by its file name");
+  });
+
+  it("tells pi about the outputs directory only when the agent delivers it", () => {
+    const delivering = PiServices.systemPrompt({
+      ...context,
+      job: "exploration",
+      keepsSession: false,
+      deliversOutputs: true,
+    });
+
+    const reviewing = PiServices.systemPrompt({
+      ...context,
+      job: "review",
+      keepsSession: false,
+    });
+
+    expect(delivering).toContain(
+      `Anything you write to ${OUTPUTS_DIRECTORY}/ is delivered`,
+    );
+
+    expect(reviewing).not.toContain(OUTPUTS_DIRECTORY);
   });
 
   it("gives every job a budget that ends before the sandbox does, and exploration the smallest", () => {

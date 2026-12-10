@@ -1,5 +1,6 @@
 import type { SupportedModel } from "@agentjam/lib-models";
 import type { CheckpointLevel } from "../checkpoint/types.js";
+import { SHOT_ID } from "../shot/constants.js";
 
 export const MAX_DIRECTOR_STEPS = 120;
 export const MAX_DIRECTOR_NUDGES = 2;
@@ -31,10 +32,12 @@ export const MAX_ASKS: Record<CheckpointLevel, number> = {
 export const MAX_ASK_FILES = 4;
 export const MAX_QUESTION_CHARS = 2000;
 
+export const SUBTITLES_TYPE = "application/x-subrip";
+
 export const ASK_FILE_TYPES: Record<string, string> = {
   md: "text/markdown",
   txt: "text/plain",
-  srt: "application/x-subrip",
+  srt: SUBTITLES_TYPE,
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   png: "image/png",
@@ -75,3 +78,8 @@ export const MEDIA_DIR = "media";
 export const REFERENCE_DIR = "reference";
 export const VOICE_DIR = `${MEDIA_DIR}/voice`;
 export const VOICE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+// INVARIANT: matches CLIPS_DIR in template/studio/clips.py, relative to the project, and clips.py names
+// clips by SHOT_ID, so a clip's name is safe in a path and a command.
+export const CLIPS_DIR = "out/clips";
+export const CLIP_NAME = SHOT_ID;

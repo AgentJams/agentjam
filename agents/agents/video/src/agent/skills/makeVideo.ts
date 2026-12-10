@@ -1,5 +1,4 @@
 import { MarkdownPromptRenderer } from "@4arch/strompt";
-import { keptSandboxText } from "@agentjam/lib-harness";
 import { accept, artifact, reject, type TaskOutput } from "@agentjam/sdk";
 import {
   MAX_EDIT_IMAGES,
@@ -79,6 +78,12 @@ const description = () => {
         );
 
         subsection.text(
+          "Ask for clips, such as a vertical teaser and a square recap, to have the edit delivered as clips cut " +
+            "from it instead of one video, each in its own shape with the speaker kept in frame, its own graphics, " +
+            "sound and captions.",
+        );
+
+        subsection.text(
           `Attach up to ${MAX_GUIDANCE_FILES} text, Markdown or PDF documents (PDFs up to ` +
             `${MAX_GUIDANCE_PDF_BYTES / (1024 * 1024)} MB), such as a brief or the script the speaker read, to guide ` +
             "the edit. A direction written beside a line of a script is carried out where that line is said.",
@@ -89,15 +94,16 @@ const description = () => {
           `To change a video this agent made or edited, propose "${MAKE_SKILL}" as a follow-up of that task, ` +
             "with the new instructions and nothing attached, or only new images, documents and code. It revises " +
             "the earlier project or edit, keeping what the instructions don't change, and keeps the canvas it was " +
-            `made on. ${keptSandboxText()}`,
+            "made on.",
         );
       })
       .subsection("Result", (subsection) => {
         subsection.text(
           `For a project file, the same files as "${EXPLAINER_SKILL}", with a new ${PROJECT_FILE}. ` +
-            `For a video, ${EDITED_FILE}; ${EDIT_PROJECT_FILE}, the project a follow-up changes; ` +
-            `${STORYBOARD_ARTIFACT}, the shots the edit is made of; captions.srt when captions were written; and ` +
-            "qc.json, the agent's checks of the edit, with its verdict on each direction you gave.",
+            `For a video, ${EDITED_FILE}, or clip-<name>.mp4 and clip-<name>.srt for each clip in its place; ` +
+            `${EDIT_PROJECT_FILE}, the project a follow-up changes; ${STORYBOARD_ARTIFACT}, the shots the edit is ` +
+            "made of; captions.srt when captions were written for one video; and qc.json, the agent's checks of " +
+            "the edit, with its verdict on each direction you gave.",
         );
       });
   });
@@ -131,7 +137,7 @@ export const makeVideo = defineSkill({
     // video, which `editRequest` returns, so only a follow-up can have nothing to edit.
     if (!request) {
       throw new Error(
-        `The task it follows up on has no ${PROJECT_FILE} or video to edit, or the network left it out of the ` +
+        `The task it follows up on has no ${PROJECT_FILE} or video to edit, or the platform left it out of the ` +
           `follow-up for passing its ${MAX_RECAP_FILE_BYTES / 1024 ** 3} GB limit, so attach the file to edit again`,
       );
     }

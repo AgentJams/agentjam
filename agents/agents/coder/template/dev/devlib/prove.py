@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from .changes import changed_files, deleted_files, resolve_base
-from .check import run_command
+from .check import command_from_root, describe_commands, run_command
 from .context import DevError, git, task_dir, write_json
 
 PROVE_FILE = "prove.json"
@@ -97,6 +97,7 @@ def prove(root: Path, base_revision: str | None, tests: list[str], command: str,
 
     report = {
         "command": command,
+        "rerun": command_from_root(".", command),
         "tests": tests,
         "base": base,
         "revertedFiles": [*fix_files, *removed],
@@ -115,6 +116,10 @@ def prove(root: Path, base_revision: str | None, tests: list[str], command: str,
 
 
 def describe(report: dict) -> str:
+    return "\n".join([_outcome(report), *describe_commands([report["rerun"]])])
+
+
+def _outcome(report: dict) -> str:
     with_fix, without = report["withFix"], report["withoutFix"]
 
     if with_fix["exitCode"] != 0:
@@ -135,7 +140,7 @@ def run(arguments, root: Path) -> int:
     command = [token for index, token in enumerate(arguments.test_command) if index > 0 or token != "--"]
 
     if not command:
-        raise DevError("Give the command that runs the tests after --, such as: dev prove --test tests/coupons.test.ts -- pnpm vitest run tests/coupons.test.ts")
+        raise DevError("Give the command that runs the tests after --, such as: dev prove --test tests/coupons.test.ts -- pnpm exec vitest run tests/coupons.test.ts")
 
     report = prove(root, arguments.base, arguments.test, command[0] if len(command) == 1 else shlex.join(command), arguments.timeout)
 

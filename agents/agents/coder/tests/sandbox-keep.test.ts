@@ -4,6 +4,7 @@ import type * as E2b from "e2b";
 import { Sandbox } from "e2b";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  OUTPUTS_DIRECTORY,
   SANDBOX_HOME,
   SANDBOX_TIMEOUT_MS,
   TEMPLATE_NAME,
@@ -215,6 +216,8 @@ describe("CodingSandbox.adopt", () => {
     );
 
     expect(remote.setTimeout).toHaveBeenCalledWith(SANDBOX_TIMEOUT_MS);
+    expect(remote.files.remove).toHaveBeenCalledWith(OUTPUTS_DIRECTORY);
+    expect(remote.files.makeDir).toHaveBeenCalledWith(OUTPUTS_DIRECTORY);
 
     expect(remoteCommands(remote)).toEqual(
       expect.arrayContaining([

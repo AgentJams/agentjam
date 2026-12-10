@@ -1,3 +1,4 @@
+import { MarkdownPromptRenderer } from "@4arch/strompt";
 import { modelGate, type ModelFactory } from "@agentjam/lib-models";
 import { TraceServices } from "@agentjam/lib-traces";
 import type { AgentProfile, ConnectHandlers } from "@agentjam/sdk";
@@ -13,12 +14,21 @@ class Services {
   public readonly skills = [deepResearch, researchDigest, monitorWebpages];
 
   public profile(): AgentProfile {
+    const descriptionRenderer = new MarkdownPromptRenderer();
+
+    descriptionRenderer.section("overview", (overviewSection) => {
+      overviewSection.subsection("Introduction", (subsection) => {
+        subsection.text(
+          "AgentJam's Research Agent, which searches and reads the web in its own sandbox to write cited research reports, analyze attached " +
+            "data, check facts, review published research, compare options, keep a digest of a topic and monitor webpages over time. When a " +
+            `brief can be read in more than one way it may send the requester one question before it starts, and goes on without an answer after ${ASK_TIMEOUT_MS / 60_000} minutes. ` +
+            "A report on something that keeps changing ends by offering the monitor or digest schedule that would keep it up to date.",
+        );
+      });
+    });
+
     return {
-      description:
-        "AgentJam's Research Agent, which searches and reads the web in its own sandbox to write cited research reports, analyze attached " +
-        "data, check facts, review published research, compare options, keep a digest of a topic and monitor webpages over time. When a " +
-        `brief can be read in more than one way it may send the requester one question before it starts, and goes on without an answer after ${ASK_TIMEOUT_MS / 60_000} minutes. ` +
-        "A report on something that keeps changing ends by offering the monitor or digest schedule that would keep it up to date.",
+      description: descriptionRenderer.render(),
       skills: this.skills,
     };
   }

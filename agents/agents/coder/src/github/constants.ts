@@ -4,10 +4,6 @@ export const GITHUB_APP_SLUG = process.env.GITHUB_APP_SLUG || "agentjam-coder";
 
 export const GITHUB_USER_AGENT = "agentjam-coder";
 
-export const MAX_ACCESS_REQUESTS = 3;
-
-export const ACCESS_REPLY_TIMEOUT_MS = 15 * 60 * 1000;
-
 export const CI_POLL_INTERVAL_MS = 30 * 1000;
 
 export const CI_START_GRACE_MS = 2 * 60 * 1000;

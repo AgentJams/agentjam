@@ -4,12 +4,19 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  statSync,
 } from "node:fs";
 import path from "node:path";
 import {
   ACCEPTANCE_EXAMPLE,
   CHANGE_MESSAGE_TYPE,
+  CHECKS_FILE,
+  CLOSING_FENCE_PATTERN,
+  CODE_SPAN_PATTERN,
   DELIVERED_CHANGES,
+  DEV_SUBCOMMANDS,
+  EXECUTABLE_MODES,
+  FENCE_PATTERN,
   LEDGER_FILE,
   MANIFEST_BASE,
   MANIFEST_EXAMPLE,
@@ -18,9 +25,12 @@ import {
   MEMORY_EVENTS_FILE,
   MEMORY_LIMIT_FILE,
   OUTPUT_SHAPES,
+  OWN_DEV_PATHS,
   PENDING_CHANGES,
   PLAN_EXAMPLE,
+  PROVE_FILE,
   SEEDED_LEDGER_FILE,
+  SHELL_PROMPT_PATTERN,
 } from "./constants.js";
 import type {
   CustomMessageEntry,
@@ -78,6 +88,7 @@ export const parseOptions = (
       maxCents,
       changesDirectory,
       manifest,
+      descriptions,
     } = json;
 
     const valid =
@@ -95,6 +106,11 @@ export const parseOptions = (
       (changesDirectory === undefined ||
         typeof changesDirectory === "string") &&
       (manifest === undefined || isManifestRules(manifest)) &&
+      (descriptions === undefined ||
+        (Array.isArray(descriptions) &&
+          descriptions.every(
+            (description) => typeof description === "string",
+          ))) &&
       [maxRefusals, targetMs, ceilingMs, maxCents].every(
         (value) => typeof value === "number" && value >= 0,
       );
@@ -610,4 +626,126 @@ export const constructChangeEntry = (
     content: `The requester changed the task while you were working. Their message:\n\n${text}\n\n${guidance.join(" ")}`,
     display: true,
   };
+};
+
+const closesFence = (line: string, fence: string) => {
+  const marker = line.match(CLOSING_FENCE_PATTERN)?.[1];
+
+  return (
+    marker !== undefined &&
+    marker[0] === fence[0] &&
+    marker.length >= fence.length
+  );
+};
+
+export const codeOf = (markdown: string) => {
+  const code: string[] = [];
+  let fence: string | undefined;
+
+  for (const line of markdown.split("\n")) {
+    if (fence !== undefined) {
+      if (closesFence(line, fence)) {
+        fence = undefined;
+      } else {
+        code.push(line);
+      }
+
+      continue;
+    }
+
+    fence = line.match(FENCE_PATTERN)?.[1];
+
+    if (fence === undefined) {
+      code.push(
+        ...[...line.matchAll(CODE_SPAN_PATTERN)].map(
+          ([, , span]) => span ?? "",
+        ),
+      );
+    }
+  }
+
+  return code;
+};
+
+export const devInvocations = (markdown: string) =>
+  codeOf(markdown)
+    .map((code) => code.trim().replace(SHELL_PROMPT_PATTERN, ""))
+    .filter((code) => {
+      const [program, subcommand = ""] = code.split(/\s+/);
+
+      return program === "dev" && DEV_SUBCOMMANDS.includes(subcommand);
+    });
+
+export const tracksOwnDev = (stagedFiles: string) =>
+  stagedFiles.split("\n").some((line) => {
+    const [entry = "", file = ""] = line.split("\t");
+    const [mode = ""] = entry.split(" ");
+
+    return OWN_DEV_PATHS.includes(file) && EXECUTABLE_MODES.includes(mode);
+  });
+
+const listFiles = (target: string) => {
+  try {
+    if (statSync(target).isFile()) return [target];
+
+    return readdirSync(target, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(target, entry.name))
+      .toSorted();
+  } catch {
+    return [];
+  }
+};
+
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+};
+
+export const rerunCommands = (taskDirectory: string) => {
+  const checks = readJson(path.join(taskDirectory, CHECKS_FILE));
+  const prove = readJson(path.join(taskDirectory, PROVE_FILE));
+
+  const results =
+    isRecord(checks) && Array.isArray(checks.results) ? checks.results : [];
+
+  const reruns = [...results, prove].map((record: unknown) =>
+    isRecord(record) ? record.rerun : undefined,
+  );
+
+  return [...new Set(reruns.filter(isText))];
+};
+
+export const descriptionProblem = (
+  descriptions: string[],
+  taskDirectory: string,
+) => {
+  const cited = descriptions.flatMap(listFiles).flatMap((file) => {
+    const invocations = devInvocations(readFileSync(file, "utf8"));
+
+    return invocations.length > 0
+      ? [`- ${file}: ${invocations.map((code) => `\`${code}\``).join(", ")}`]
+      : [];
+  });
+
+  if (cited.length === 0) return undefined;
+
+  const commands = rerunCommands(taskDirectory);
+
+  const replacements =
+    commands.length > 0
+      ? "The commands `dev` ran, as a reviewer would run them from the repository's root, were:\n" +
+        commands.map((command) => `  ${command}`).join("\n")
+      : "`dev` recorded no command it ran, so cite the repository's own commands you ran.";
+
+  return (
+    "the pull request description cites `dev`, a tool of this sandbox that reviewers don't have:\n" +
+    `${cited.join("\n")}\n\n` +
+    "Under Testing, list each command as a reviewer would run it from the repository's root, followed by " +
+    `what it showed, without naming \`dev\` or the task directory. ${replacements}\n\n` +
+    "A finish is refused for this only once."
+  );
 };

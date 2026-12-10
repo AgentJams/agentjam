@@ -23,6 +23,13 @@ Write GitHub Markdown:
 - Don't repeat the title as a heading, and don't hard-wrap the lines of a paragraph.
 - Describe the checks you ran and what they showed, and never label them with verdicts such as VERIFIED, NOT VERIFIED or INCONCLUSIVE.
 
+## Testing
+
+Reviewers rerun the checks from their own clone, where this sandbox's tools don't exist:
+- List each command as a reviewer would run it from the repository's root, followed by what it showed, such as `cd packages/api && pnpm exec vitest run tests/coupons.test.ts`: the new test fails without the fix and passes with it.
+- Copy the commands from the "Commands run" lines that `dev check` and `dev prove` print, which are already written that way.
+- Never name `dev`, its subcommands or the task directory in the description, not even in a code block.
+
 ## Rules
 
 In the description:

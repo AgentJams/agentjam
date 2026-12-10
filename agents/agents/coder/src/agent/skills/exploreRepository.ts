@@ -1,5 +1,5 @@
 import { MarkdownPromptRenderer } from "@4arch/strompt";
-import { defineSkill, type IncomingTask } from "@agentjam/sdk";
+import { defineSkill } from "@agentjam/sdk";
 import { githubOAuth } from "../../connections/constants.js";
 import { ANSWER_FILE_PATH } from "../../pi/constants.js";
 import { RunServices } from "../../runs/services.js";
@@ -9,11 +9,7 @@ import {
   MAX_RECORDINGS,
   MAX_SCREENSHOT_MEBIBYTES,
   MAX_SCREENSHOTS,
-  WEBM_FLAW,
 } from "../../task/constants.js";
-import { TaskServices } from "../../task/services.js";
-import type { Recording, Recordings } from "../../task/types.js";
-import { openWebm } from "../../task/utils.js";
 import {
   ANSWER_ARTIFACT_KEY,
   EXPLORE_REPOSITORY_SKILL_NAME,
@@ -27,8 +23,6 @@ import {
   answerArtifact,
   midTaskMessages,
   modelDescription,
-  recordingArtifact,
-  screenshotArtifact,
   withMedia,
 } from "../utils.js";
 
@@ -99,50 +93,9 @@ export const exploreRepository = defineSkill({
         );
       }
 
-      const shots = await TaskServices.screenshots(sandbox);
+      const media = await RunServices.deliverMedia(task, sandbox);
 
-      for (const shot of shots.taken)
-        await task.deliver(screenshotArtifact(shot));
-
-      const recordings = await deliverRecordings(
-        task,
-        await TaskServices.recordings(sandbox),
-      );
-
-      await task.deliver(answerArtifact(withMedia(answer, shots, recordings)));
+      await task.deliver(answerArtifact(withMedia(answer, media)));
     });
   },
 });
-
-const deliverRecordings = async (
-  task: IncomingTask,
-  { taken, skipped, otherFiles }: Recordings,
-): Promise<Recordings> => {
-  const delivered: Recording[] = [];
-  const refused = [...skipped];
-
-  for (const recording of taken) {
-    const flaw = await deliverRecording(task, recording);
-
-    if (flaw === undefined) {
-      delivered.push(recording);
-    } else {
-      refused.push({ name: recording.name, reason: flaw });
-    }
-  }
-
-  return { taken: delivered, skipped: refused, otherFiles };
-};
-
-const deliverRecording = async (
-  task: IncomingTask,
-  { name, stream }: Recording,
-) => {
-  const video = await openWebm(stream);
-
-  if (video === undefined) return WEBM_FLAW;
-
-  await task.deliver(recordingArtifact({ name, stream: video }));
-
-  return undefined;
-};

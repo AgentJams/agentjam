@@ -1,10 +1,7 @@
 import { MarkdownPromptRenderer } from "@4arch/strompt";
-import {
-  keptSandboxText,
-  LARGE_UPLOAD_LIMITS,
-  uploadLimitsText,
-} from "@agentjam/lib-harness";
+import { LARGE_UPLOAD_LIMITS, uploadLimitsText } from "@agentjam/lib-harness";
 import type { Delegate } from "@agentjam/sdk";
+import { INVESTIGATION_LIMITS } from "../alerts/constants.js";
 import {
   CODER_AGENT_NAME,
   INVESTIGATE_DELEGATE,
@@ -29,8 +26,22 @@ export const errorFixResultDescription = () =>
   "then pull-request.md with the fix's pull request, or why none was opened.";
 
 export const alertDedupeDescription = () =>
-  "Alerts describing a problem the factory already handles in the repository are counted on its incident " +
-  "instead of investigated again, and alerts that resolve are never investigated.";
+  "Alerts describing a problem the factory already handles in the repository, or firing again after their " +
+  "investigation found no bug, are counted on its incident instead of investigated again. Alerts that resolve, " +
+  "alerts below the input's minSeverity, alerts whose query watches for telemetry that stopped arriving, and " +
+  "alerts whose rule's query returns no data since they started firing are never investigated. Each " +
+  "investigation is also told the other alerts firing in the schedule's scope.";
+
+export const alertLimitsDescription = () => {
+  const limits = INVESTIGATION_LIMITS.map(
+    ({ maxInvestigations, window }) => `${maxInvestigations} per ${window}`,
+  );
+
+  return (
+    `Alerts start at most ${limits.join(", ")} investigations in a repository, across its alert schedules, ` +
+    "and each alert held back past them costs only its duplicate check and is recorded as a failed incident."
+  );
+};
 
 export const reconcileDescription = (history: string) =>
   `The factory also checks ${history} every 5 minutes for alerts whose webhook never arrived, and alerts ` +
@@ -41,8 +52,7 @@ export const evidenceDescription = (sources: string) =>
   `queries, and attaches what it pulled and found to ${CODER_AGENT_NAME}'s tasks as evidence.zip.`;
 
 export const sandboxFilesDescription = () =>
-  `They're copied into the sandbox, ${uploadLimitsText(LARGE_UPLOAD_LIMITS)}, the newest file of each name. ` +
-  keptSandboxText(" about the same incident");
+  `They're copied into the sandbox, ${uploadLimitsText(LARGE_UPLOAD_LIMITS)}, the newest file of each name.`;
 
 export const incidentReferenceDescription = () =>
   'Name the incident with the "incident" input: the incident id in one of the factory\'s reports, or the ' +

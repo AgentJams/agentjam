@@ -191,6 +191,7 @@ describe("Review Pull Request", () => {
 
     expect(sandbox.push).not.toHaveBeenCalled();
     expect(sandbox.snapshot).toHaveBeenCalled();
+    expect(sandbox.deliverOutputs).toHaveBeenCalledOnce();
 
     const report = textArtifact(artifacts, "review.md");
 

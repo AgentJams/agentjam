@@ -12,6 +12,7 @@ import { fingerprintFields } from "../fingerprint/utils.js";
 import { IncidentServices } from "../incidents/services.js";
 import type { IncidentRecord, TriggeredTask } from "../incidents/types.js";
 import {
+  describeIncident,
   investigationReport,
   knownIncidentReports,
   pullRequestReport,
@@ -26,6 +27,7 @@ import { SentryServices } from "../sentry/services.js";
 import { MAX_STACK_TRACE_CHARS } from "./constants.js";
 import type {
   ErrorFixInput,
+  InvestigationGate,
   ObservedError,
   PromptSection,
   ReportedError,
@@ -96,6 +98,7 @@ class Services {
    * @param input The schedule's input, with the repository to fix, whether to open a pull request, and the logs to read.
    * @param error The error or alert.
    * @param sources The telemetry, error events and deploys to read for evidence, besides the input's logs.
+   * @param admit Decides whether a new incident is investigated now. A held back incident is recorded as failed.
    * @return `investigation.md` and `pull-request.md`, or the incident that already covers the error.
    */
   public async fixReportedError(
@@ -105,6 +108,7 @@ class Services {
     input: ErrorFixInput,
     error: ReportedError,
     sources: Omit<InvestigationAdapters, "logs"> = {},
+    admit: InvestigationGate = async () => undefined,
   ): Promise<LabeledContent[]> {
     const triage = await task.step(
       "Checking whether this error is already handled",
@@ -114,6 +118,7 @@ class Services {
           repository: input.repository,
           source: error.source,
           sourceKey: error.key,
+          alertKey: error.alertKey,
           title: error.title,
           evidence: this.evidence(error),
           ...fingerprintFields(error.stackTrace),
@@ -123,6 +128,12 @@ class Services {
 
     switch (triage.kind) {
       case "new": {
+        const heldBack = await admit();
+
+        if (heldBack !== undefined) {
+          return this.holdBack(triage.incident, heldBack);
+        }
+
         const evidence = await InvestigationServices.gatherEvidence(
           model,
           task,
@@ -158,6 +169,21 @@ class Services {
         throw new Error(`Unknown triage: ${JSON.stringify(unhandled)}`);
       }
     }
+  }
+
+  private async holdBack(incident: IncidentRecord, reason: string) {
+    const held = await IncidentServices.record(incident, {
+      status: "failed",
+      failure: `Held back: ${reason}`,
+    });
+
+    return [
+      investigationReport(
+        `This report wasn't investigated and was held back, since ${reason}. Its incident is recorded as ` +
+          `failed, so the next report of it is investigated.\n\n${describeIncident(held)}`,
+      ),
+      pullRequestReport("No pull request was opened."),
+    ];
   }
 
   private async resolve(

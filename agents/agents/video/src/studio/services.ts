@@ -56,8 +56,6 @@ import { ToolboxServices } from "../toolbox/services.js";
 import { StudioCommands } from "./commands.js";
 import {
   CAPTIONS_FILE,
-  EDITED_FILE,
-  FINAL_FILE,
   MAX_ASKS,
   MAX_DIRECTOR_NUDGES,
   MAX_DIRECTOR_STEPS,
@@ -88,6 +86,7 @@ import {
 import {
   askFileType,
   changedShots,
+  clipFile,
   describeOpeningStep,
   editBudget,
   elsewhereSeconds,
@@ -99,6 +98,7 @@ import {
   resumedClock,
   savedSession,
   timed,
+  toReviewedClip,
 } from "./utils.js";
 
 const TIME_UP =
@@ -117,14 +117,14 @@ class Services {
    * Precondition: `ExplainerServices.isConfigured()` is true.
    *
    * Postcondition: every model call, voiceover and second the sandbox ran has been billed to the
-   * context's task, and the video has been delivered to the task. Once the edit's project went out
+   * context's task, and the video, or the clips clips.json cut it into, has been delivered to the task. Once the edit's project went out
    * too, its sandbox is kept for a follow-up to take over. Otherwise the sandbox has been shut down,
    * even if the edit failed, unless the task moved to another session of the agent.
    *
    * @param source The video and the documents the requester attached.
    * @param input The requester's instructions.
    * @param context The models and task to edit with.
-   * @return The storyboard the edit followed, its captions when it wrote them, and its report.
+   * @return The storyboard the edit followed, its captions when it wrote them and has no clips, and its report.
    * @throws {Error} If the video is too large or long, or can't be read or assembled.
    */
   public async editVideo(
@@ -832,6 +832,18 @@ class Services {
                 maxDurationSeconds: input.maxDurationSeconds,
                 tokens:
                   (await StudioCommands.text(workspace, TOKENS_FILE)) ?? "",
+                clips: await Promise.all(
+                  assembly.clips.map(async (clip) =>
+                    toReviewedClip(
+                      clip,
+                      gate,
+                      await StudioCommands.exists(
+                        workspace,
+                        clipFile(clip.name, "srt"),
+                      ),
+                    ),
+                  ),
+                ),
               },
             },
             workspace,
@@ -933,16 +945,16 @@ class Services {
   private async deliver(session: Session): Promise<StudioEdit> {
     const { context, workspace, clock, ledger, stages } = session;
     const finish = session.finish!;
-    const base = await StudioCommands.base(workspace);
 
-    // WARNING: the video goes out first and the project after it, since a recap lists the newest
-    // artifacts first and a follow-up's recap leaves out those past the network's limit on files.
-    await SandboxServices.deliverVideo(
-      workspace,
-      FINAL_FILE,
-      EDITED_FILE,
-      context.task,
-    );
+    const [base, { clips }] = await Promise.all([
+      StudioCommands.base(workspace),
+      StudioCommands.assembly(workspace),
+    ]);
+
+    // WARNING: the outputs go out first, the video or its clips next and the project last, since a recap lists
+    // the newest artifacts first and a follow-up's recap leaves out those past the platform's limit on files.
+    await SandboxServices.deliverOutputs(workspace, context.task);
+    await StudioCommands.deliverVideos(workspace, clips, context.task);
 
     const project = await StudioCommands.deliverProject(
       workspace,
@@ -954,7 +966,10 @@ class Services {
       storyboard:
         (await StudioCommands.text(workspace, STORYBOARD_FILE)) ??
         "The director wrote no storyboard.",
-      captions: await StudioCommands.text(workspace, CAPTIONS_FILE),
+      captions:
+        clips.length > 0
+          ? undefined
+          : await StudioCommands.text(workspace, CAPTIONS_FILE),
       quality: {
         source: {
           durationSeconds: base.sourceDuration,
@@ -978,6 +993,7 @@ class Services {
         reviews: session.reviews,
         asks: session.asks,
         shots: session.outcomes,
+        clips,
         gate: finish.gate,
         budget: {
           targetSeconds: clock.targetMs / 1000,
@@ -1316,10 +1332,17 @@ class Services {
                   "reference/: code, markup and recordings the requester sent to build from, as they sent them. Don't edit them",
                 )
                 .bullet(
-                  "out/: final.mp4, captions.srt and the frame sheets you make",
+                  "clips.json: the clips delivered in place of the whole video, when the requester asks for clips " +
+                    "such as a vertical teaser. Leave it out for one video. The editing-workflow skill's clips " +
+                    "reference covers it",
+                )
+                .bullet(
+                  "out/: final.mp4, the clips cut from it in clips/, captions.srt and the frame sheets you make",
                 );
             },
           );
+
+          subsection.text(SandboxServices.outputsGuide());
         })
         .subsection("Tools Of The Trade", (subsection) => {
           subsection.unorderedList(
@@ -1340,9 +1363,10 @@ class Services {
                     "air. Every time after that is in seconds of the base, so cut before making shots",
                 )
                 .bullet(
-                  "vid new <id> --start S --end S [--starter skill/name] [--overlay]: make a shot over a span. A full " +
-                    "shot replaces its span and can put graphics behind the speaker; an overlay is laid on top. With " +
-                    "--keep-page, a shot that exists is moved onto the span and keeps its page",
+                  "vid new <id> --start S --end S [--starter skill/name] [--overlay] [--clip name]: make a shot over a " +
+                    "span. A full shot replaces its span and can put graphics behind the speaker; an overlay is laid " +
+                    "on top. With --keep-page, a shot that exists is moved onto the span and keeps its page. With " +
+                    "--clip <name>, the shot is laid over that clip alone, at the clip's size",
                 )
                 .bullet(
                   "vid matte <id> and vid plate <id> --name N --blur R --dim D [--subject]: the speaker's cutout, and treated footage",
@@ -1355,7 +1379,8 @@ class Services {
                     "shots, covered by the kinetic-type skill",
                 )
                 .bullet(
-                  "vid assemble --draft and vid strip draft: a quick look at the whole video before finishing",
+                  "vid assemble --draft and vid strip draft: a quick look at the whole video before finishing. Only " +
+                    "a full vid assemble cuts the clips, which vid strip out/clips/<name>.mp4 shows",
                 )
                 .bullet(
                   "ffs: ffmpeg-skill's tools for footage, covered by the footage-tools skill. Plain ffmpeg works too",
@@ -1475,7 +1500,7 @@ class Services {
 
         if (input.maxDurationSeconds !== undefined) {
           subsection.text(
-            `The edited video may run at most ${input.maxDurationSeconds} seconds.`,
+            `The edited video may run at most ${input.maxDurationSeconds} seconds, and so may each clip when it is delivered as clips.`,
           );
         }
       });
@@ -1494,6 +1519,10 @@ class Services {
                 rules
                   .bullet(
                     "Look at out/final.mp4 with vid strip final, and read storyboard.md and notes.md, before deciding anything",
+                  )
+                  .bullet(
+                    "When clips.json lists clips, the requester has those clips rather than out/final.mp4. Look at " +
+                      "each with vid strip out/clips/<name>.mp4",
                   )
                   .bullet(
                     "Change what the instructions ask and leave the rest as it is. A shot nobody asked to change keeps its render",

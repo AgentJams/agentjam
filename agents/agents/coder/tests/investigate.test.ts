@@ -16,7 +16,9 @@ import { CodingSandbox } from "../src/sandbox/services.js";
 import {
   ATTACHMENTS_DIRECTORY,
   EVIDENCE_DIRECTORY,
+  RECORDINGS_DIRECTORY,
   REQUEST_FILE_PATH,
+  WEBM_SIGNATURE,
 } from "../src/task/constants.js";
 import {
   fakeSandbox,
@@ -151,6 +153,40 @@ describe("Investigate", () => {
     expect(sandbox.push).not.toHaveBeenCalled();
     expect(sandbox.snapshot).toHaveBeenCalledWith({ keepsCheckout: true });
     expect(sandbox.keep).toHaveBeenCalled();
+  });
+
+  it("delivers the outputs and the recording pi left before the investigation, and lists the recording in its report", async () => {
+    const sandbox = useSandbox(
+      fakeSandbox({ [INVESTIGATION_FILE_PATH]: INVESTIGATION }),
+    );
+
+    const webm = new Uint8Array([...WEBM_SIGNATURE, 9, 9]);
+
+    sandbox.listFiles.mockImplementation(async (directory) =>
+      directory === RECORDINGS_DIRECTORY
+        ? [{ name: "crash.webm", bytes: webm.length }]
+        : [],
+    );
+
+    sandbox.readStream.mockImplementation(() =>
+      (async function* () {
+        yield webm;
+      })(),
+    );
+
+    const artifacts = await investigate({ repository: "acme/widgets" });
+
+    expect(artifacts.map(({ name }) => name)).toEqual([
+      "crash.webm",
+      "investigation.json",
+      "investigation.md",
+    ]);
+
+    expect(sandbox.deliverOutputs).toHaveBeenCalledOnce();
+
+    expect(textArtifact(artifacts, "investigation.md")).toContain(
+      "## Recordings\n\n**Delivered with this report**\n\n- `crash.webm`",
+    );
   });
 
   it("shows each phase and each of pi's tool calls working, then settles them to what they did", async () => {

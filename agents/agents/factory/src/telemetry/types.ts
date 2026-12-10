@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DATADOG_SITES } from "./constants.js";
 
 /**
- * The `fetch` an adapter sends every provider request through. On the network it's
+ * The `fetch` an adapter sends every provider request through. On the platform it's
  * `task.connectionFetch(provider)`, which adds the connection's credentials on the way out, so
  * adapters never hold a key.
  */
@@ -80,6 +80,14 @@ export interface MetricQuery {
   to: Date;
 }
 
+export type TimeRange = Pick<MetricQuery, "from" | "to">;
+
+export interface RuleInspection {
+  query: string | undefined;
+  /** Whether the query returned any point over the range, or undefined when the provider can't tell. */
+  returnsData: boolean | undefined;
+}
+
 export interface MetricPoint {
   timestamp: Date;
   value: number;
@@ -102,12 +110,23 @@ export interface TelemetryAdapter {
   getAlert(ruleId: string): Promise<Alert>;
 
   /**
+   * Reads what an alert rule queries, and whether that query returns data over a range, such as to tell a rule
+   * that fired because its telemetry stopped arriving from one that fired on what its telemetry shows.
+   *
+   * @param ruleId The provider's id of the rule, as in `Alert.ruleId`.
+   * @param range The range to run the rule's query over.
+   * @return The rule's query, and whether it returned any point over the range.
+   */
+  inspectRule(ruleId: string, range: TimeRange): Promise<RuleInspection>;
+
+  /**
    * Lists the state changes of every alert rule since a time.
    *
    * @param since The earliest change to include.
+   * @param scope The provider's filter of the rules to include, such as Datadog tags or Alertmanager matchers.
    * @return The changes, oldest first.
    */
-  listAlerts(since: Date): Promise<Alert[]>;
+  listAlerts(since: Date, scope?: string): Promise<Alert[]>;
 
   /**
    * Queries a metric's time series.

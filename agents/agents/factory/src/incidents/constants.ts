@@ -27,6 +27,13 @@ export const DUPLICATE_CANDIDATE_STATUSES: IncidentStatus[] = [
   "fixed",
 ];
 
+// INVARIANT: an alert that fires again after its investigation found no bug is counted on that incident,
+// so a flapping alert rule is investigated once until it stays quiet for `ALERT_REPEAT_WINDOW_MS`.
+export const ALERT_REPEAT_STATUSES: IncidentStatus[] = [
+  ...DUPLICATE_CANDIDATE_STATUSES,
+  "dismissed",
+];
+
 export const IN_PROGRESS_STATUSES: IncidentStatus[] = [
   "investigating",
   "fixing",
@@ -41,6 +48,8 @@ export const INCIDENT_ID_PATTERN = /^[0-9a-f]{24}$/i;
 export const MIN_FIX_CONFIDENCE: Confidence = "medium";
 
 export const DUPLICATE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const ALERT_REPEAT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
 

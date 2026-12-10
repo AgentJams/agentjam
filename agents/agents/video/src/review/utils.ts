@@ -1,7 +1,9 @@
 import { objectFromText } from "@agentjam/lib-harness";
 import type { LedgerFinding, LedgerRow, Span } from "../brief/types.js";
 import type { SpokenWord } from "../guidance/types.js";
+import { CLIP_NAME, CLIPS_DIR } from "../studio/constants.js";
 import {
+  CLIP_STRIP_PREFIX,
   LONG_SPAN_SECONDS,
   MAX_STRIPS,
   MAX_TRANSCRIPT_LINES,
@@ -18,6 +20,7 @@ import {
   reviewSchema,
   type Review,
   type ReviewDraft,
+  type ReviewedClip,
   type ReviewedShot,
   type ReviewedVideo,
   type Strip,
@@ -63,75 +66,139 @@ export const evidenceSpan = (
     : span;
 };
 
+/** What a strip's frames are taken from: the whole video, or a clip cut from a span of it. */
+interface StripSource extends Span {
+  clip: string | null;
+}
+
+const overlap = (span: Span, { start, end }: Span) =>
+  Math.max(0, Math.min(span.end, end) - Math.max(span.start, start));
+
+const toSourceSpan = (span: Span, { start, end }: Span): Span => ({
+  start: rounded(Math.max(span.start, start) - start),
+  end: rounded(Math.min(span.end, end) - start),
+});
+
+const constructOverview = ({ clip, start, end }: StripSource): Strip => ({
+  name: clip === null ? OVERVIEW_STRIP : `${CLIP_STRIP_PREFIX}${clip}`,
+  clip,
+  span: whole(end - start),
+  frames: OVERVIEW_FRAMES,
+  rows: [],
+});
+
+const computeSpanName = ({ clip }: StripSource, { start, end }: Span) =>
+  clip === null
+    ? `${start}-${end}`
+    : `${CLIP_STRIP_PREFIX}${clip}_${start}-${end}`;
+
+const findSource = (
+  row: LedgerRow,
+  span: Span,
+  shots: ReviewedShot[],
+  sources: StripSource[],
+) => {
+  const carrying = shots.filter(({ id }) => row.shots.includes(id));
+
+  const widest = sources.reduce((best, source) =>
+    overlap(span, source) > overlap(span, best) ? source : best,
+  );
+
+  return (
+    sources.find(
+      ({ clip }) =>
+        clip !== null && carrying.some((shot) => shot.clip === clip),
+    ) ?? widest
+  );
+};
+
 /**
- * Plans the sheets of frames a review looks at: one across the whole video, and one for each span
- * that shows whether rows are met, shared by the rows with the same span.
+ * Plans the sheets of frames a review looks at: an overview of everything delivered, and one for each
+ * span that shows whether rows are met, shared by the rows with the same span. An edit delivered as
+ * clips is judged from the clips alone: a row goes to the clip a shot carrying it is laid over, else
+ * to the clip that shows most of its moment, else to the first clip.
  *
  * Postcondition: every row is in exactly one strip, and there are at most `MAX_STRIPS` strips beside
- * the overview, which takes the rows past that.
+ * the overviews, which take the rows past that.
  *
  * @param rows The ledger rows to judge.
- * @param shots The shots in the finished video.
+ * @param shots The shots in the finished video and its clips.
  * @param durationSeconds How long the finished video runs.
- * @return The strips, the overview first.
+ * @param clips The clips delivered in place of the video, if any.
+ * @return The strips, the overviews first: the video's, or each clip's.
  */
 export const planStrips = (
   rows: LedgerRow[],
   shots: ReviewedShot[],
   durationSeconds: number,
+  clips: ReviewedClip[] = [],
 ): Strip[] => {
-  const overview: Strip = {
-    name: OVERVIEW_STRIP,
-    span: whole(durationSeconds),
-    frames: OVERVIEW_FRAMES,
-    rows: [],
-  };
+  const sources: StripSource[] =
+    clips.length > 0
+      ? clips.map(({ name, start, end }) => ({ clip: name, start, end }))
+      : [{ clip: null, start: 0, end: durationSeconds }];
 
-  return rows.reduce<Strip[]>(
-    (strips, row) => {
-      const span = evidenceSpan(row, shots, durationSeconds);
+  const overviews = sources.map(constructOverview);
 
-      const own =
-        span.start === 0 && span.end === overview.span.end
-          ? OVERVIEW_STRIP
-          : `${span.start}-${span.end}`;
+  return rows.reduce<Strip[]>((strips, row) => {
+    const evidence = evidenceSpan(row, shots, durationSeconds);
+    const source = findSource(row, evidence, shots, sources);
+    const overview = overviews[sources.indexOf(source)]!;
+    const span = toSourceSpan(evidence, source);
 
-      const name =
-        strips.some((strip) => strip.name === own) ||
-        strips.length <= MAX_STRIPS
-          ? own
-          : OVERVIEW_STRIP;
+    const own =
+      span.end - span.start < MIN_SPAN_SECONDS ||
+      (span.start === 0 && span.end === overview.span.end)
+        ? overview.name
+        : computeSpanName(source, span);
 
-      if (strips.some((strip) => strip.name === name)) {
-        return strips.map((strip) =>
-          strip.name === name
-            ? { ...strip, rows: [...strip.rows, row.id] }
-            : strip,
-        );
-      }
+    const name =
+      strips.some((strip) => strip.name === own) ||
+      strips.length < MAX_STRIPS + overviews.length
+        ? own
+        : overview.name;
 
-      const frames =
-        span.end - span.start > LONG_SPAN_SECONDS
-          ? OVERVIEW_FRAMES
-          : ROW_STRIP_FRAMES;
+    if (strips.some((strip) => strip.name === name)) {
+      return strips.map((strip) =>
+        strip.name === name
+          ? { ...strip, rows: [...strip.rows, row.id] }
+          : strip,
+      );
+    }
 
-      return [...strips, { name, span, frames, rows: [row.id] }];
-    },
-    [overview],
-  );
+    const frames =
+      span.end - span.start > LONG_SPAN_SECONDS
+        ? OVERVIEW_FRAMES
+        : ROW_STRIP_FRAMES;
+
+    return [
+      ...strips,
+      { name, clip: source.clip, span, frames, rows: [row.id] },
+    ];
+  }, overviews);
 };
 
 export const stripFile = ({ name }: Strip) => `${REVIEW_DIR}/${name}.jpg`;
 
+const getStripVideo = ({ clip }: Strip) => {
+  if (clip === null) return "final";
+
+  if (!CLIP_NAME.test(clip)) {
+    throw new Error(`The clip name "${clip}" isn't one clips.json allows`);
+  }
+
+  return `${CLIPS_DIR}/${clip}.mp4`;
+};
+
 export const stripsCommand = (strips: Strip[]) => {
-  // INVARIANT: a strip's name and span are numbers the agent computed, so the command holds no text
-  // from the requester or a model.
+  // INVARIANT: a strip's span is numbers the agent computed, and its name and video hold no text but a
+  // clip name matching CLIP_NAME, so the command holds nothing from the requester or a model to escape.
   const jobs = strips.map(
     (strip) =>
-      `'--from ${strip.span.start} --to ${strip.span.end} --frames ${strip.frames} --output ${stripFile(strip)}'`,
+      `'${getStripVideo(strip)} --from ${strip.span.start} --to ${strip.span.end} --frames ${strip.frames} --output ${stripFile(strip)}'`,
   );
 
-  return `rm -rf ${REVIEW_DIR} && printf '%s\\n' ${jobs.join(" ")} | xargs -P ${STRIP_CONCURRENCY} -L 1 vid strip final`;
+  return `rm -rf ${REVIEW_DIR} && printf '%s\\n' ${jobs.join(" ")} | xargs -P ${STRIP_CONCURRENCY} -L 1 vid strip`;
 };
 
 export const transcriptLines = (words: SpokenWord[]) =>
@@ -149,29 +216,66 @@ export const transcriptLines = (words: SpokenWord[]) =>
         `${line[0]!.start.toFixed(1)}s: ${line.map(({ word }) => word).join(" ")}`,
     );
 
+const describeClip = ({
+  name,
+  start,
+  end,
+  width,
+  height,
+  durationSeconds,
+  loudnessLufs,
+  captionsFile,
+}: ReviewedClip) =>
+  `Clip ${name} shows ${start.toFixed(1)}-${end.toFixed(1)}s of the edited video: ` +
+  `${durationSeconds.toFixed(1)} seconds at ${width}x${height}, ` +
+  (loudnessLufs === null
+    ? "whose loudness couldn't be measured, "
+    : `at ${loudnessLufs.toFixed(1)} LUFS, `) +
+  (captionsFile === null
+    ? "with no captions file"
+    : `with its captions file ${captionsFile}`);
+
+/**
+ * States what code measured of the finished video, for the directions frames can't show. An edit
+ * delivered as clips is described by its clips, each with its span, size, loudness and captions, in
+ * place of the video's own loudness and captions.
+ *
+ * @param video What was measured of the finished video and its clips.
+ * @return One line per measurement.
+ */
 export const measurementLines = (video: ReviewedVideo) => {
   const cut = video.durationSeconds < video.sourceSeconds - 0.05;
+  const clipped = video.clips.length > 0;
 
   const kept = video.keep
     .map(([start, end]) => `${start.toFixed(1)}-${end.toFixed(1)}`)
     .join(", ");
 
   return [
-    `The video runs ${video.durationSeconds.toFixed(1)} seconds, and the footage the requester sent runs ${video.sourceSeconds.toFixed(1)}`,
+    ...(clipped
+      ? [
+          `The edit is delivered as ${video.clips.length} clips cut from one edited video, and only the clips are judged`,
+        ]
+      : []),
+    `The ${clipped ? "edited video" : "video"} runs ${video.durationSeconds.toFixed(1)} seconds, and the footage the requester sent runs ${video.sourceSeconds.toFixed(1)}`,
     cut
       ? `It keeps these spans of that footage, in seconds, and drops the rest: ${kept}`
       : "Nothing was cut from the footage",
     ...(video.maxDurationSeconds === undefined
       ? []
       : [
-          `The requester allows it at most ${video.maxDurationSeconds} seconds`,
+          `The requester allows ${clipped ? "each clip" : "it"} at most ${video.maxDurationSeconds} seconds`,
         ]),
-    video.loudnessLufs === null
-      ? "Its loudness couldn't be measured"
-      : `Its loudness is ${video.loudnessLufs.toFixed(1)} LUFS`,
-    video.hasCaptionsFile
-      ? "A captions file, captions.srt, is delivered with it"
-      : "No captions file is delivered with it",
+    ...(clipped
+      ? video.clips.map(describeClip)
+      : [
+          video.loudnessLufs === null
+            ? "Its loudness couldn't be measured"
+            : `Its loudness is ${video.loudnessLufs.toFixed(1)} LUFS`,
+          video.hasCaptionsFile
+            ? "A captions file, captions.srt, is delivered with it"
+            : "No captions file is delivered with it",
+        ]),
     video.addedAudio.length > 0
       ? `Sound was added over the footage: ${video.addedAudio.join(", ")}`
       : "No sound was added over the footage",

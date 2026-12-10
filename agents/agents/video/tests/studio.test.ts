@@ -1,4 +1,5 @@
 import { startClock, type Skill } from "@agentjam/lib-harness";
+import type { LabeledContent } from "@agentjam/sdk";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Amendment, Ledger } from "../src/brief/types.js";
@@ -12,7 +13,7 @@ import { CraftServices } from "../src/craft/services.js";
 import type { EditSource } from "../src/editing/types.js";
 import type { EditInput } from "../src/followUp/types.js";
 import { DEFAULT_MODEL } from "../src/model/constants.js";
-import { WORKSPACE_DIR } from "../src/sandbox/constants.js";
+import { OUTPUTS_DIR, WORKSPACE_DIR } from "../src/sandbox/constants.js";
 import { SandboxServices } from "../src/sandbox/services.js";
 import { MAX_SHOT_STEPS } from "../src/shot/constants.js";
 import { ShotServices } from "../src/shot/services.js";
@@ -30,6 +31,7 @@ import {
   briefStep,
   builderModel,
   buildShots,
+  CLEAN_GATE,
   directorModel,
   fakeTask,
   finish,
@@ -137,6 +139,18 @@ const OUTRO = {
   onScreenText: [],
   together: false,
 };
+
+const CLIPS = [
+  { name: "teaser", start: 2, end: 9, aspect: "9:16" },
+  { name: "recap", start: 6, end: 12 },
+];
+
+const CAPTIONS = "1\n00:00:02,000 --> 00:00:03,000\nare stuck\n";
+
+const deliveredNames = (delivered: LabeledContent[]) =>
+  delivered.map((content) =>
+    content instanceof File ? content.name : content.options.key,
+  );
 
 const amendStep = (amendment: Partial<Amendment> = {}) =>
   textStep(
@@ -512,8 +526,8 @@ describe("StudioServices", () => {
     expect(studio.commands.slice(-4)).toEqual([
       "vid assemble",
       "vid gate",
-      "rm -rf out/review && printf '%s\\n' '--from 0 --to 12 --frames 12 --output out/review/overview.jpg' " +
-        "'--from 3 --to 8 --frames 6 --output out/review/3-8.jpg' | xargs -P 6 -L 1 vid strip final",
+      "rm -rf out/review && printf '%s\\n' 'final --from 0 --to 12 --frames 12 --output out/review/overview.jpg' " +
+        "'final --from 3 --to 8 --frames 6 --output out/review/3-8.jpg' | xargs -P 6 -L 1 vid strip",
       "vid pack",
     ]);
 
@@ -557,7 +571,9 @@ describe("StudioServices", () => {
     const prompt = promptText(director.doGenerateCalls[1]!);
 
     expect(prompt).toContain("Make it pop");
-    expect(prompt).toContain("at most 60 seconds");
+    expect(prompt).toContain("at most 60 seconds, and so may each clip");
+    expect(prompt).toContain("clips.json: the clips delivered in place of");
+    expect(prompt).toContain("With --clip <name>, the shot is laid over");
     expect(prompt).toContain("Colour #ee8148 as accent");
     expect(prompt).toContain("d1 [open]");
     expect(prompt).toContain("3.00-7.80s");
@@ -796,7 +812,7 @@ describe("StudioServices", () => {
 
     stubVid(studio);
 
-    studio.on(/vid strip final/, () => ({
+    studio.on(/vid strip/, () => ({
       exitCode: 1,
       output: "error: There is no video at final",
     }));
@@ -818,6 +834,125 @@ describe("StudioServices", () => {
 
     expect(edit.quality.ledger[0]).toMatchObject({ verdict: "open" });
     expect(delivered).toHaveLength(2);
+  });
+
+  it("delivers each clip clips.json lists with its captions in place of the edited video, judged from the clips", async () => {
+    const studio = stubStudio();
+    const { task, delivered } = fakeTask();
+    const reviewer = reviewerModel();
+
+    stubVid(studio);
+    studio.files.set(projectPath("clips.json"), JSON.stringify(CLIPS));
+    studio.files.set(projectPath("out/captions.srt"), CAPTIONS);
+    studio.files.set(`${OUTPUTS_DIR}/beats.csv`, "at,word\n");
+
+    const director = directorModel([
+      briefStep(),
+      bash("vid new stone-age --start 3 --end 8 --clip teaser"),
+      buildShots(),
+      finish(),
+    ]);
+
+    const builders = builderModel({ "stone-age": [writePage(), submit()] });
+
+    const edit = await StudioServices.editVideo(
+      source(),
+      INPUT,
+      studioContext(task, {
+        script: director,
+        animation: builders,
+        review: reviewer,
+      }),
+    );
+
+    expect(deliveredNames(delivered)).toEqual([
+      "output-beats.csv",
+      "clip-teaser.mp4",
+      "clip-teaser.srt",
+      "clip-recap.mp4",
+      "clip-recap.srt",
+      "edit-project.zip",
+    ]);
+
+    expect(edit.captions).toBeUndefined();
+
+    expect(edit.quality.clips).toMatchObject([
+      { name: "teaser", start: 2, end: 9, aspect: "9:16", width: 608 },
+      { name: "recap", start: 6, end: 12, aspect: null, width: 1920 },
+    ]);
+
+    expect(
+      studio.commands.find((command) => command.includes("vid strip")),
+    ).toBe(
+      "rm -rf out/review && printf '%s\\n' " +
+        "'out/clips/teaser.mp4 --from 0 --to 7 --frames 12 --output out/review/clip-teaser.jpg' " +
+        "'out/clips/recap.mp4 --from 0 --to 6 --frames 12 --output out/review/clip-recap.jpg' " +
+        "'out/clips/teaser.mp4 --from 1 --to 6 --frames 6 --output out/review/clip-teaser_1-6.jpg' " +
+        "| xargs -P 6 -L 1 vid strip",
+    );
+
+    expect(promptText(reviewer.doGenerateCalls[0]!)).toContain(
+      "Frames Of Clip teaser From 1.0s To 6.0s",
+    );
+
+    expect(promptText(reviewer.doGenerateCalls[0]!)).toContain(
+      "with its captions file clip-teaser.srt",
+    );
+  });
+
+  it("refuses to finish while the measurements find a problem in a clip", async () => {
+    const studio = stubStudio();
+    const { task, delivered } = fakeTask();
+    let gates = 0;
+
+    stubVid(studio);
+    studio.files.set(projectPath("clips.json"), JSON.stringify(CLIPS));
+
+    studio.on(/vid gate/, () => {
+      gates += 1;
+
+      studio.files.set(
+        projectPath("out/gate.json"),
+        JSON.stringify({
+          ...CLEAN_GATE,
+          clips: [{ ...CLEAN_GATE, name: "teaser", durationSeconds: 7 }],
+          problems:
+            gates === 1
+              ? [
+                  "Clip teaser: Its loudness is -21.3 LUFS, off the -14 LUFS target.",
+                ]
+              : [],
+        }),
+      );
+    });
+
+    const director = directorModel([briefStep(), finish(), finish()]);
+
+    const edit = await StudioServices.editVideo(
+      source(),
+      INPUT,
+      studioContext(task, { script: director }),
+    );
+
+    expect(promptText(director.doGenerateCalls[2]!)).toContain(
+      "Clip teaser: Its loudness is -21.3 LUFS, off the -14 LUFS target.",
+    );
+
+    expect(edit.quality.gate?.clips).toEqual([
+      {
+        name: "teaser",
+        durationSeconds: 7,
+        longestStillSeconds: 1,
+        blankRuns: [],
+        loudness: { integratedLufs: -14, truePeakDb: -1.6 },
+      },
+    ]);
+
+    expect(deliveredNames(delivered)).toEqual([
+      "clip-teaser.mp4",
+      "clip-recap.mp4",
+      "edit-project.zip",
+    ]);
   });
 
   it("refuses to build a shot for a direction the ledger doesn't have", async () => {
@@ -1321,6 +1456,52 @@ describe("StudioServices", () => {
     expect(reviewer.doGenerateCalls).toHaveLength(0);
   });
 
+  it("assembles the earlier edit again on a follow-up of clips, which leave no edited video to put back", async () => {
+    const studio = stubStudio();
+    const { task, delivered } = fakeTask();
+    const reviewer = reviewerModel();
+
+    stubVid(studio);
+
+    studio.on(/vid unpack/, () => {
+      putEarlierProject(
+        studio,
+        judgeRows(
+          assignShots(ledger(), [{ id: "stone-age", directions: ["d1"] }]),
+          [{ id: "d1", pass: true, note: "" }],
+        ),
+      );
+
+      studio.files.set(projectPath("clips.json"), JSON.stringify(CLIPS));
+    });
+
+    const edit = await StudioServices.editVideo(
+      followUp(),
+      { ...INPUT, instructions: "Keep it as it is" },
+      studioContext(task, {
+        script: directorModel([amendStep(), finish()]),
+        review: reviewer,
+      }),
+    );
+
+    expect(studio.commands.slice(1, 3)).toEqual([
+      `vid unpack ${WORKSPACE_DIR}/uploads/edit-project.zip && rm ${WORKSPACE_DIR}/uploads/edit-project.zip`,
+      "vid assemble --skip-unrendered",
+    ]);
+
+    expect(deliveredNames(delivered)).toEqual([
+      "clip-teaser.mp4",
+      "clip-recap.mp4",
+      "edit-project.zip",
+    ]);
+
+    expect(edit.quality.ledger.map(({ id, verdict }) => [id, verdict])).toEqual(
+      [["d1", "pass"]],
+    );
+
+    expect(reviewer.doGenerateCalls).toHaveLength(0);
+  });
+
   it("takes over the sandbox the earlier edit was kept in, without reading the footage or unpacking its project", async () => {
     const studio = stubStudio();
     const { task, updates } = fakeTask();
@@ -1612,6 +1793,42 @@ describe("StudioServices", () => {
 
     expect(edit.quality.stages.waiting).toBeGreaterThanOrEqual(0);
     expect(delivered).toHaveLength(2);
+  });
+
+  it("delivers what the director wrote to its outputs before the video and the project", async () => {
+    const studio = stubStudio();
+    const { task, delivered, updates } = fakeTask();
+
+    stubVid(studio);
+
+    const director = directorModel([
+      briefStep(),
+      toolCallStep("write", {
+        path: `${OUTPUTS_DIR}/beats.csv`,
+        content: "at,word\n",
+      }),
+      finish(),
+    ]);
+
+    await StudioServices.editVideo(
+      source(),
+      INPUT,
+      studioContext(task, { script: director }),
+    );
+
+    expect(
+      delivered.map((content) =>
+        content instanceof File ? content.name : content.options.key,
+      ),
+    ).toEqual(["output-beats.csv", "edited.mp4", "edit-project.zip"]);
+
+    expect(updates).toContain(
+      "Delivered beats.csv (1 KB) from the outputs directory.",
+    );
+
+    expect(promptText(director.doGenerateCalls[1]!)).toContain(
+      `Anything you write to ${OUTPUTS_DIR}/ is delivered`,
+    );
   });
 
   it("delivers the video without its project when the project can't be packed", async () => {

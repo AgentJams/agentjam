@@ -16,7 +16,7 @@ Prove the change works like this:
 
 `scripts/compare.sh` does steps 3 to 5 for one command: `bash /home/user/.agentjam/skills/verify-changes/scripts/compare.sh origin/<base> -- <command>` runs the command in a clean worktree of the base and in your checkout, prints each run's exit code and output and the difference between them, and removes the worktree. The baseline has no installed dependencies, so make installing them part of the command when it needs them, such as `sh -c 'npm ci --silent && npm test'`.
 
-When the change comes with tests, `dev prove --test <path> -- <command>` shows that they pass with it and fail without it.
+When the change comes with tests, `dev prove --test <path> -- <command>` shows that they pass with it and fail without it. Give it the bare command that runs them, such as `dev prove --test tests/coupons.test.ts -- pnpm exec vitest run tests/coupons.test.ts`, not a `bash -lc` wrapper: it runs the command with `sh` from the repository's root, in your shell's environment. When the tests must run from a project's directory, pass the whole command as one quoted argument, such as `dev prove --test packages/api/tests/coupons.test.ts -- 'cd packages/api && pnpm exec vitest run tests/coupons.test.ts'`.
 
 ## Claims
 
@@ -28,4 +28,4 @@ Before you say something works, passes or is fixed:
 
 ## Reporting
 
-Say plainly in your summary whether the comparison confirmed the change, contradicted it, or couldn't be made fairly, and never soften a negative result. In the pull request's description, list the checks you ran and what they showed under Testing, without verdict labels.
+Say plainly in your summary whether the comparison confirmed the change, contradicted it, or couldn't be made fairly, and never soften a negative result. In the pull request's description, list under Testing each command from the "Commands run" lines `dev check` and `dev prove` printed, which are written as a reviewer runs them from the repository's root, and what it showed, without verdict labels. Reviewers don't have `dev`, so the description never names it.

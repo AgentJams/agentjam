@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SKILLS_DIRECTORY, SYSTEM_PROMPT_PATH } from "../src/pi/constants.js";
+import { OUTPUTS_DIRECTORY } from "../src/sandbox/constants.js";
 import { CodingSandbox } from "../src/sandbox/services.js";
 import type { SandboxFile } from "../src/sandbox/types.js";
 import {
@@ -74,10 +75,14 @@ describe("CodingSandbox's task directory", () => {
       baseSha: "base123",
     });
 
-    expect(files.map((file) => file.path)).toContain(SYSTEM_PROMPT_PATH);
+    const systemPrompt = files.find((file) => file.path === SYSTEM_PROMPT_PATH);
+
+    expect(systemPrompt?.data).toContain(
+      `Anything you write to ${OUTPUTS_DIRECTORY}/ is delivered`,
+    );
   });
 
-  it("is removed before the sandbox is snapshotted", async () => {
+  it("is removed with the outputs directory before the sandbox is snapshotted", async () => {
     const remote = fakeRemote();
     const sandbox = await boot(remote);
 
@@ -85,7 +90,9 @@ describe("CodingSandbox's task directory", () => {
 
     const removal = remoteCommands(remote).findIndex(
       (command) =>
-        command.startsWith("rm -rf") && command.includes(` ${TASK_DIRECTORY} `),
+        command.startsWith("rm -rf") &&
+        command.includes(` ${TASK_DIRECTORY} `) &&
+        command.includes(` ${OUTPUTS_DIRECTORY} `),
     );
 
     expect(removal).toBeGreaterThan(-1);

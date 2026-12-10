@@ -146,6 +146,15 @@ def on_frame(seconds):
     return round(round(seconds * FPS) / FPS, 4)
 
 
+def timestamp(seconds):
+    """Writes seconds as an SRT timestamp, such as 00:01:02,500."""
+
+    milliseconds = int(round(seconds * 1000))
+    whole, fraction = divmod(milliseconds, 1000)
+
+    return f"{whole // 3600:02d}:{whole % 3600 // 60:02d}:{whole % 60:02d},{fraction:03d}"
+
+
 def base_info():
     if not BASE_INFO.exists():
         fail("There is no footage yet: run `vid ingest <file>` first")
@@ -156,6 +165,11 @@ def base_info():
 def require_footage(action):
     if base_info().get("canvas"):
         fail(f"The edit is on a blank canvas, with no footage or speaker to {action}. Build what the shot shows on its page")
+
+
+def require_own_frames(shot, action):
+    if shot.get("clip"):
+        fail(f"Shot {shot['id']} is laid over clip {shot['clip']}, with no frames of its own to {action}. Do it in a shot of the whole video")
 
 
 def shot_dir(shot_id):

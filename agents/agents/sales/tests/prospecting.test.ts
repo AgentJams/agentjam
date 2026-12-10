@@ -6,7 +6,7 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROSPECT_SKILL } from "../src/agent/constants.js";
 import type { Lead } from "../src/leads/types.js";
-import { SKILLS_DIR } from "../src/sandbox/constants.js";
+import { OUTPUTS_DIR, SKILLS_DIR } from "../src/sandbox/constants.js";
 import { SandboxServices } from "../src/sandbox/services.js";
 import {
   MAX_RESEARCH_REQUESTS,
@@ -215,6 +215,30 @@ describe("prospecting in the sandbox", () => {
 
     expect(`${written}\n${sandbox.commands.join("\n")}`).not.toMatch(
       /test-exa-key|test-e2b-key|test-key/,
+    );
+  });
+
+  it("delivers the files the model put in its outputs before the prospects", async () => {
+    stubSearch(() => [JANE]);
+    selecting([row("Jane Doe", JANE.url)]);
+
+    const doGenerate = script(
+      search(),
+      bash("leads select --limit 2"),
+      submit(),
+    );
+
+    sandbox.files.set(`${OUTPUTS_DIR}/market-map.csv`, "company,fit\n");
+
+    const artifacts = await network.runTask(PROSPECT_SKILL, { ...REQUEST });
+
+    expect(artifacts.map(({ name }) => name)).toEqual([
+      "market-map.csv",
+      "prospect.json",
+    ]);
+
+    expect(promptText(doGenerate.mock.calls[0]![0])).toContain(
+      `Anything you write to ${OUTPUTS_DIR}/ is delivered`,
     );
   });
 

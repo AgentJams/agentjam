@@ -10,6 +10,7 @@ import { createMailAdapter } from "../mail/commands.js";
 import {
   CATEGORY_PROBABILITY_THRESHOLD,
   EMAIL_ARTIFACT_KEY,
+  EMAIL_ARTIFACT_MIME_TYPE,
   EMAIL_ARTIFACT_NAME,
   MAX_CLASSIFIED_BODY_CHARACTERS,
 } from "./constants.js";
@@ -22,6 +23,7 @@ import {
   categorizedEmail,
   categoryQuestionId,
   decisionUsage,
+  describeLabeling,
 } from "./utils.js";
 
 class Services {
@@ -30,12 +32,6 @@ class Services {
     output: categorizedEmailSchema,
   };
 
-  /**
-   * Sorts an incoming email into the categories a task's input lists, and labels it with them in the mailbox.
-   *
-   * @param task The Categorize Emails task, whose event is the email and whose output becomes its categories.
-   * @return The email with the categories it fell into, as a JSON artifact.
-   */
   public async categorizeEmail(task: CategorizeTask) {
     const { categories } = task.input;
     const email = task.event.data;
@@ -46,34 +42,23 @@ class Services {
       { done: "Categorized the email" },
     );
 
-    if (labels.length > 0) {
-      const named = labels.join(", ");
-
-      await task.step(
-        `Labeling the email ${named}`,
-        async (update) => {
-          const { option, token } = await task.credentials(emailConnection);
-          const adapter = createMailAdapter(option, token);
-
-          if (!(await adapter.labelMessage(email.messageId, labels))) {
-            await update.complete(
-              "The email is no longer in the mailbox, so it wasn't labeled",
-            );
-          }
-        },
-        { done: `Labeled the email ${named}` },
-      );
-    }
+    const isLabeled =
+      labels.length > 0 && (await this.labelEmail(task, email, labels));
 
     const result = categorizedEmail(email, labels);
 
     await task.setOutput(this.categorizeSkill, result);
 
-    return artifact(JSON.stringify(result), {
-      name: EMAIL_ARTIFACT_NAME,
-      mimeType: "application/json",
-      key: EMAIL_ARTIFACT_KEY,
-    });
+    await task.deliver(
+      artifact(
+        new File([JSON.stringify(result)], EMAIL_ARTIFACT_NAME, {
+          type: EMAIL_ARTIFACT_MIME_TYPE,
+        }),
+        { key: EMAIL_ARTIFACT_KEY },
+      ),
+    );
+
+    return describeLabeling(labels, isLabeled);
   }
 
   public async classify(
@@ -109,6 +94,32 @@ class Services {
           CATEGORY_PROBABILITY_THRESHOLD,
       )
       .map(({ label }) => label);
+  }
+
+  private labelEmail(
+    task: CategorizeTask,
+    email: EmailEventData,
+    labels: string[],
+  ) {
+    const named = labels.join(", ");
+
+    return task.step(
+      `Labeling the email ${named}`,
+      async (update) => {
+        const { option, token } = await task.credentials(emailConnection);
+        const adapter = createMailAdapter(option, token);
+        const isLabeled = await adapter.labelMessage(email.messageId, labels);
+
+        if (!isLabeled) {
+          await update.complete(
+            "The email is no longer in the mailbox, so it wasn't labeled",
+          );
+        }
+
+        return isLabeled;
+      },
+      { done: `Labeled the email ${named}` },
+    );
   }
 
   private categoryQuestion({ label, description }: Category) {

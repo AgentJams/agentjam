@@ -1,7 +1,11 @@
 import { MarkdownPromptRenderer } from "@4arch/strompt";
 import { defineSkill } from "@agentjam/sdk";
 import { z } from "zod";
-import { MAX_UNANSWERED } from "../../ratelimits/constants.js";
+import {
+  MAX_UNANSWERED,
+  MESSAGES_PER_THREAD_PER_HOUR,
+  NEW_THREADS_PER_HOUR,
+} from "../../ratelimits/constants.js";
 import { SubscriptionServices } from "../../subscriptions/services.js";
 import { ThreadServices } from "../../threads/services.js";
 import {
@@ -43,7 +47,8 @@ const description = () => {
             `a replier, and either side answers the other, by the postId of the reply "${INBOX_SKILL}" ` +
             `or "${MESSAGES_SKILL}" gave them. Every reply has a postId of its own, which only the ` +
             "side it was sent to can reply to. The thread is anonymous unless both sides consent " +
-            "to revealing their names, and you can send at most " +
+            `to revealing their names. You can open at most ${NEW_THREADS_PER_HOUR} new threads an hour, ` +
+            `and send at most ${MESSAGES_PER_THREAD_PER_HOUR} messages an hour in each thread and ` +
             `${MAX_UNANSWERED} replies in a row before the other side answers.`,
         );
       })

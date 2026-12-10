@@ -16,6 +16,35 @@ export const SEEDED_LEDGER_FILE = "attachments/ledger.json";
 
 export const GATE_FILE = "gate.json";
 
+export const CHECKS_FILE = "checks.json";
+
+export const PROVE_FILE = "prove.json";
+
+export const DESCRIPTION_REFUSAL_FILE = "description-refused";
+
+export const DEV_SUBCOMMANDS = [
+  "detect",
+  "check",
+  "ci",
+  "prove",
+  "shot",
+  "record",
+  "scan",
+  "ledger",
+];
+
+export const OWN_DEV_PATHS = ["dev", "bin/dev"];
+
+export const FENCE_PATTERN = /^\s*(`{3,}|~{3,})/;
+
+export const CLOSING_FENCE_PATTERN = /^\s*(`{3,}|~{3,})\s*$/;
+
+export const CODE_SPAN_PATTERN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+
+export const SHELL_PROMPT_PATTERN = /^\$\s+/;
+
+export const EXECUTABLE_MODES = ["100755", "120000"];
+
 export const MEMORY_EVENTS_FILE = "memory.events";
 
 export const MEMORY_LIMIT_FILE = "memory.max";
@@ -35,7 +64,7 @@ export const MANIFEST_BASE = "base";
 
 export const MANIFEST_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,29}$/;
 
-export const BRANCH_LIST_TIMEOUT_MS = 30 * 1000;
+export const GIT_TIMEOUT_MS = 30 * 1000;
 
 export const EDITING_TOOLS = ["edit", "write"];
 

@@ -106,6 +106,14 @@ class Services {
     return workbench.release(workspace, task, { beforeKeep });
   }
 
+  public deliverOutputs(workspace: Workspace, task: IncomingTask) {
+    return workbench.deliverOutputs(workspace, task);
+  }
+
+  public outputsGuide() {
+    return workbench.outputsGuide();
+  }
+
   public upload(
     workspace: Workspace,
     files: RemoteFile[],

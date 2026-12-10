@@ -8,6 +8,7 @@ import type { IncidentSource, IncidentStatus } from "./types.js";
 @index({ principal: 1, sourceKeys: 1 }, { unique: true })
 @index({ principal: 1, repository: 1, status: 1, updatedAt: -1 })
 @index({ principal: 1, repository: 1, fingerprint: 1 })
+@index({ principal: 1, repository: 1, alertKey: 1 })
 export class Incident {
   @prop({ required: true, type: String })
   public principal!: string;
@@ -35,6 +36,9 @@ export class Incident {
 
   @prop({ type: String })
   public errorType?: string;
+
+  @prop({ type: String })
+  public alertKey?: string;
 
   @prop({ type: String })
   public rootCause?: string;

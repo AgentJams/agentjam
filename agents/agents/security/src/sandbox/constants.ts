@@ -76,6 +76,8 @@ export const SKILLS_DIR = `${WORKSPACE_DIR}/skills`;
 
 export const UPLOADS_DIR = `${WORKSPACE_DIR}/uploads`;
 
+export const OUTPUTS_DIR = `${WORKSPACE_DIR}/outputs`;
+
 // WARNING: the account is kept outside the project directory, since everything in the project can
 // be delivered to the requester and the account's password never is.
 export const ACCOUNT_FILE = `${WORKSPACE_DIR}/account.json`;

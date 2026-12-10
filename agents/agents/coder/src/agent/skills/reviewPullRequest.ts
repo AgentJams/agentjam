@@ -221,6 +221,8 @@ export const reviewPullRequest = defineSkill({
       if (checkpoint?.reviewUrl !== undefined && checkpoint.review) {
         const { reviewUrl, review, acceptance } = checkpoint;
 
+        await sandbox.deliverOutputs(task);
+
         await deliverReview(task, brief, {
           reviewUrl,
           review,
@@ -287,6 +289,7 @@ export const reviewPullRequest = defineSkill({
       };
 
       await TaskCheckpointCommands.saveReview(taskKey(task), posted);
+      await sandbox.deliverOutputs(task);
       await deliverReview(task, brief, posted);
     });
   },

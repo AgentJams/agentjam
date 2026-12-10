@@ -28,6 +28,8 @@ export interface IncidentReport {
   fingerprint?: string | undefined;
   /** The type of the error the stack trace is of, such as TypeError, which its logs can be searched by. */
   errorType?: string | undefined;
+  /** Identifies the alert rule and labels that fired, when an alert reported it, which each re-fire shares. */
+  alertKey?: string | undefined;
 }
 
 export type Triage =

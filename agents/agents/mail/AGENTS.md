@@ -26,7 +26,7 @@ The agent sends email only through Manage Inbox's `sendEmail` and `sendDraft` to
 3. A request about every email matching a rule, rather than a few threads, goes through the bulk harness: the model writes a search in the provider's own syntax, and the host runs it over every page of matches. The skills that write such searches read how the syntax works from the skill files in `skills/`.
 4. The "Auto Draft Replies" skill stores rules on a mailbox watch in MongoDB. Each rule has a filter, describing which emails get a reply, and instructions, describing how to write it. Adding the first rule asks for a long-lived grant, so the agent can keep reading the mailbox after the task ends.
 5. A schedule on the `email_received` trigger subscribes to the same mailbox watch, and each new email dispatches an event that starts one of its runs.
-6. "Categorize Emails" only runs as such a schedule. Each run classifies the email into the schedule's categories, labels it in the mailbox, and delivers it as `email.json` and as the run's structured output.
+6. "Categorize Emails" only runs as such a schedule. Each run classifies the email into the schedule's categories, labels it in the mailbox, delivers it as the file `email.json` and as the run's structured output, and results in a sentence naming the labels it added.
 7. Manage Inbox's `sendEmail` saves the email it writes as a draft, and `sendDraft` finds the draft it names. Each reads the draft back, commits the task once, before its first email goes out, sends it and gives the model the thread, subject and recipients it was sent with.
 
 ## Bulk harness
@@ -115,7 +115,7 @@ Daily Briefing, Follow-up Reminders and Manage Inbox work from what day it is, s
 - **Scheduling.** The skill declares `runsAs: ["trigger"]`, so the SDK rejects any Categorize Emails proposal that is a one-off task or a cron schedule, and the skill's description tells requesters to schedule it with `trigger: {"name":"email_received","config":{}}`. Each run reads the schedule's categories from `task.input` and the email from `task.event.data`.
 - **Classifying.** `CategorizeServices.classify` asks the Decisions API one boolean question per category, with the email as the decision's state and the category as Strompt instructions that say to judge the email as untrusted data. A category matches at a probability of 0.5 or more, and an email can match several categories or none. The model sees the first 8000 characters of the body.
 - **Labeling.** The matching labels are added to every message in the mailbox with the email's Message-ID, through `MailAdapter.labelMessage`, creating any label that doesn't exist yet.
-- **Result.** Each run delivers `email.json` under the artifact key `email`, with MIME type `application/json`. It's the event's data plus the matching labels, `{ messageId, from, to, subject, date, bodyText, labels }`, with `bodyText` truncated again so the whole file stays within 64 KB.
+- **Result.** Each run delivers `email.json` as a file under the artifact key `email`, with MIME type `application/json`. It's the event's data plus the matching labels, `{ messageId, from, to, subject, date, bodyText, labels }`, with `bodyText` truncated again so the whole file stays within 64 KB. Its only text artifact, which the chat shows as the run's result, is `describeLabeling`'s sentence naming the labels it added, or why it added none: the email matched no category, or left the mailbox before it could be labeled. The sentence names no address, since a follow-up receives it as an attachment beside `email.json`.
 - **Output.** The skill declares `categorizedEmailSchema` as its `output`, and each run sets the same object as its structured output with `task.setOutput`, so a schedule's follow-up can `match` on it.
 
 ## Following up
@@ -124,7 +124,7 @@ A requester attaches a `then` to a Categorize Emails schedule to hand matching e
 
 - **Tagged bug, whatever else:** `{ "when": { "match": { "labels": "Bug" } }, "to": "<agent>", "skill": "<skill>" }`. It holds for an email labeled `Bug` alone or `Bug` and `Invoice`.
 - **Tagged with several labels:** `{ "match": { "labels": ["Bug", "Urgent"] } }` holds when the email has both, in any order and alongside any others.
-- **Anything a match can't say:** `{ "when": { "condition": "the email reports a bug in checkout" } }`, which a model on the network answers from the run's output.
+- **Anything a match can't say:** `{ "when": { "condition": "the email reports a bug in checkout" } }`, which the platform's model answers from the run's output.
 
 ## Event sources
 
@@ -191,7 +191,7 @@ Gmail push would add Google Cloud infrastructure, a public endpoint and a renewa
   - `auth/` holds the scopes and the `account` input of the connections. AgentJam keeps their grants. Google connects through the SDK's `googleConnection` preset, which reads `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI`, and Microsoft through `microsoftConnection`, which reads `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and `MICROSOFT_REDIRECT_URI`. `src/index.ts` serves the OAuth callbacks and the account chooser with `@agentjam/lib-server`, which hands them to `agent.receiveOAuth`.
   - `autoDraft/` stores mailbox watches with their rules and subscriptions, and the claims on their emails, and adds `coordinator.ts` and `watcher.ts` for the leases and the polling.
   - `bulk/` is the bulk harness: the plans in `bulk_plans` with their undo logs, and the dry run, apply, undo, count and listing over every match of a search.
-  - `categorize/` runs Categorize Emails: the classification and the `email.json` it delivers.
+  - `categorize/` runs Categorize Emails: the classification, the `email.json` it delivers and the sentence naming the labels it added.
   - `compose/` saves a draft, for the `saveDraft` tool, sends one, for Manage Inbox's `sendEmail` and `sendDraft` tools, and delivers `emails.json` listing both.
   - `events/` builds and runs the `email_received` trigger and shapes each email's event data.
   - `extract/` reads invoices and events out of every match, one email a model call, and writes `invoices.csv` and `events.ics`.
