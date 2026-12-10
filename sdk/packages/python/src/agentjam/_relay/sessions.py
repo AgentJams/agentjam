@@ -11,6 +11,7 @@ from agentjam._protocol import (
     CommitEnvelope,
     CompleteEnvelope,
     ConnectionReadyEnvelope,
+    ConnectionRecheckEnvelope,
     ConnectionRelinkEnvelope,
     ConnectionRequiredEnvelope,
     ConnectionRevokedEnvelope,
@@ -272,7 +273,11 @@ class SessionBook:
                     envelope.to, envelope.proposal_id, "requester", name
                 )
 
-            case ConnectionStoredEnvelope() | ConnectionRelinkEnvelope():
+            case (
+                ConnectionStoredEnvelope()
+                | ConnectionRelinkEnvelope()
+                | ConnectionRecheckEnvelope()
+            ):
                 return self._follow(
                     envelope.sender, envelope.proposal_id, "executor", name
                 )
@@ -363,6 +368,7 @@ class SessionBook:
                 | ConnectionRequiredEnvelope()
                 | ConnectionStoredEnvelope()
                 | ConnectionRelinkEnvelope()
+                | ConnectionRecheckEnvelope()
                 | ConnectionRevokedEnvelope()
             ):
                 return

@@ -129,7 +129,7 @@ const transitionsQuery = `source:alert @monitor.transition.transition_type:(${Ob
 
 /**
  * Connects a skill to a Datadog organization with an API key and a service account's application key, which the
- * human enters in the network's form and tasks reach through `connectionFetch()`.
+ * human enters in the platform's form and tasks reach through `connectionFetch()`.
  *
  * @param options The requests the skill may send, and descriptions replacing the defaults of `site`, `apiKey` and `applicationKey`.
  * @returns A connection to list in a skill's `connections`.

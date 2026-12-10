@@ -285,6 +285,7 @@ describe("Monitor Pull Request Reviews", () => {
     expect(sandbox.snapshot).toHaveBeenCalledWith({ keepsCheckout: false });
     expect(sandbox.close).toHaveBeenCalled();
     expect(sandbox.keep).not.toHaveBeenCalled();
+    expect(sandbox.deliverOutputs).toHaveBeenCalledOnce();
 
     expect(sandbox.replaceDirectory).toHaveBeenCalledWith(REVIEW_DIRECTORY, [
       {

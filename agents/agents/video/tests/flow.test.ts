@@ -1529,6 +1529,33 @@ describe("make-video", () => {
     );
   });
 
+  it("follows up on an edit delivered as clips with its project and footage, and no edited video to put back", async () => {
+    const studio = stubStudioEdit({}, { followUp: true });
+
+    const earlier = await earlierEdit(
+      studio,
+      [
+        { text: "fake clip", name: "clip-teaser.mp4", mimeType: "video/mp4" },
+        editProject(),
+      ],
+      () => proposeEdit({ instructions: "Cut a teaser" }, sourceVideo),
+    );
+
+    await (
+      await proposeFollowUp(earlier, { instructions: "Make it shorter" })
+    ).result();
+
+    const [source] = studio.mock.calls.at(-1)!;
+
+    expect(source.footage).toMatchObject({
+      kind: "video",
+      video: { name: "launch.mp4" },
+    });
+
+    expect(source.project?.name).toBe("edit-project.zip");
+    expect(source.follows).toEqual({ taskId: earlier, video: undefined });
+  });
+
   it("changes a project attached with the video it was edited from, without a task to follow up on", async () => {
     const studio = stubStudioEdit({}, { followUp: true });
 

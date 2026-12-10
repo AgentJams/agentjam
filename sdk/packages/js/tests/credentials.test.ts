@@ -1841,7 +1841,7 @@ describe("connection types", () => {
     task.credentials(grafana),
     // @ts-expect-error A secret connection knows no account.
     task.account(grafana),
-    // @ts-expect-error An OAuth connection sends no requests through the network.
+    // @ts-expect-error An OAuth connection sends no requests through the platform.
     task.connectionFetch(team),
     // @ts-expect-error An OAuth connection has no fields the human entered.
     task.connectionConfig(team),

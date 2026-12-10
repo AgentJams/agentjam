@@ -86,6 +86,15 @@ describe("DatadogTelemetryAdapter", () => {
     });
   });
 
+  it("inspects a monitor by its query, without telling whether it returns data", async () => {
+    const { adapter } = stubDatadogAdapter();
+
+    await expect(adapter.inspectRule("1234567")).resolves.toEqual({
+      query: "avg(last_5m):avg:system.cpu.user{service:checkout} > 90",
+      returnsData: undefined,
+    });
+  });
+
   it("pages through monitor transition events, oldest first, within the scope", async () => {
     const { adapter, requests } = stubDatadogAdapter();
 
@@ -318,6 +327,75 @@ describe("GrafanaTelemetryAdapter", () => {
         'histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service="checkout"}[5m])))',
     });
   });
+
+  it("inspects a rule by running its query on the rule's own data source", async () => {
+    const { fetch, requests } = fakeFetch([
+      {
+        method: "GET",
+        path: "/api/v1/provisioning/alert-rules/fe1abc2de3",
+        body: fixture("grafana-alert-rule"),
+      },
+      {
+        method: "GET",
+        path: "/api/datasources/proxy/uid/prometheus-main/api/v1/query_range",
+        body: fixture("prometheus-query-range"),
+      },
+    ]);
+
+    const adapter = new GrafanaTelemetryAdapter({
+      fetch,
+      config: { url: GRAFANA_CONFIG.url },
+    });
+
+    await expect(
+      adapter.inspectRule("fe1abc2de3", { from: SINCE, to: NOW }),
+    ).resolves.toEqual({
+      query:
+        'histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service="checkout"}[5m])))',
+      returnsData: true,
+    });
+
+    expect(requests[1]?.url.searchParams.get("start")).toBe(
+      String(SINCE.getTime() / 1000),
+    );
+  });
+
+  it.each([
+    ["no series", { body: { data: { result: [] } } }, false],
+    [
+      "only empty series",
+      { body: { data: { result: [{ metric: {}, values: [] }] } } },
+      false,
+    ],
+    ["a failed query", { status: 400, body: { error: "bad_data" } }, undefined],
+  ])(
+    "tells from %s whether a rule's query returns data",
+    async (_answer, response, returnsData) => {
+      const { fetch } = fakeFetch([
+        {
+          method: "GET",
+          path: "/api/v1/provisioning/alert-rules/fe1abc2de3",
+          body: fixture("grafana-alert-rule"),
+        },
+        {
+          method: "GET",
+          path: "/api/datasources/proxy/uid/prometheus-main/api/v1/query_range",
+          ...response,
+        },
+      ]);
+
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const adapter = new GrafanaTelemetryAdapter({
+        fetch,
+        config: GRAFANA_CONFIG,
+      });
+
+      await expect(
+        adapter.inspectRule("fe1abc2de3", { from: SINCE, to: NOW }),
+      ).resolves.toMatchObject({ returnsData });
+    },
+  );
 
   it("runs PromQL range queries through the data source proxy, skipping NaN points", async () => {
     const { adapter, requests } = stubGrafanaAdapter();

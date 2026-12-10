@@ -10,7 +10,7 @@ video that needs nothing layered between them and the background.
 import re
 
 import matte
-from common import FPS, fail, ffmpeg, load_shot, require_footage, shot_dir, write_json
+from common import FPS, fail, ffmpeg, load_shot, require_footage, require_own_frames, shot_dir, write_json
 
 PLATE_NAME = r"[a-z0-9][a-z0-9-]{0,23}"
 PLATE_CRF = 14
@@ -72,6 +72,8 @@ def make(shot_id, name, blur, dim, desaturate, tint, subject):
     shot = load_shot(shot_id)
     directory = shot_dir(shot_id)
     needs_matte = blur > 0 or subject
+
+    require_own_frames(shot, "treat")
 
     if needs_matte and not (directory / "matte.mp4").exists():
         matte.cutout(shot_id)

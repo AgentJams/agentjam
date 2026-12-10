@@ -52,7 +52,7 @@ export interface ToolboxContext {
   steps: StepCount;
   skills: Skill[];
   read: string[];
-  /** The directory of the project that `write` and `edit` are held to, or undefined for all of it. */
+  /** The directory of the project that `write` and `edit` are held to, or undefined for all of it and the outputs directory. */
   scope: string | undefined;
   /** The tool the model calls to hand in its work, which is all it may call once time is up. */
   closingTool: string;

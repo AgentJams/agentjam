@@ -9,6 +9,7 @@ import { FIX_GRAFANA_ALERTS_SKILL_NAME, SKILL_PRICE } from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
   alertDedupeDescription,
+  alertLimitsDescription,
   errorFixResultDescription,
   evidenceDescription,
   followThroughDescription,
@@ -26,8 +27,12 @@ const description = () => {
           "Each time a Grafana alert rule starts firing, reads the rule's Prometheus query around the alert " +
             `and has ${CODER_AGENT_NAME} investigate it against the GitHub repository the input names, and ` +
             "when it finds the root cause with at least medium confidence, open a pull request that fixes " +
-            `it. ${alertDedupeDescription()}`,
+            `it. ${alertDedupeDescription()} Neither are Grafana's DatasourceNoData and DatasourceError ` +
+            "alerts, nor Grafana Cloud's Knowledge Graph insights.",
         );
+      })
+      .subsection("Limits", (subsection) => {
+        subsection.text(alertLimitsDescription());
       })
       .subsection("Evidence", (subsection) => {
         subsection
@@ -44,12 +49,12 @@ const description = () => {
           (rules) => {
             rules
               .bullet(
-                `Set trigger {"name":"${ALERT_TRIGGERED_TRIGGER_NAME}","config":{"scope"?:"service=\\"checkout\\""}}, ` +
-                  "where scope is Alertmanager label matchers",
+                `Set trigger {"name":"${ALERT_TRIGGERED_TRIGGER_NAME}","config":{"scope":"service=\\"checkout\\""}}, ` +
+                  "where scope is Alertmanager label matchers naming the repository's own alerts",
               )
               .bullet(
                 "The factory creates a Grafana contact point and a notification policy route for the scope, " +
-                  "or every alert without one, and removes both once the schedule ends",
+                  "and removes both once the schedule ends",
               )
               .bullet(reconcileDescription("the instance's alerts"));
           },

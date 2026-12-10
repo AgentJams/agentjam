@@ -1,5 +1,4 @@
 import { MarkdownPromptRenderer } from "@4arch/strompt";
-import { keptSandboxText } from "@agentjam/lib-harness";
 import { modelChoiceSchema } from "@agentjam/lib-models";
 import { accept, isIntervalAtLeast, reject } from "@agentjam/sdk";
 import { DigestCommands } from "../../digests/commands.js";
@@ -39,7 +38,7 @@ const description = () => {
       })
       .subsection("One-off Tasks", (subsection) => {
         subsection.text(
-          `A one-off task returns the first brief. A follow-up to it returns what changed since. ${keptSandboxText()}`,
+          "A one-off task returns the first brief. A follow-up to it returns what changed since.",
         );
       });
   });

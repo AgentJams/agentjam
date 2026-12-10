@@ -93,14 +93,14 @@ afterEach(() => {
 });
 
 describe("opening a workspace", () => {
-  it("makes the project directory, which every command runs in", async () => {
+  it("makes the project directory, which every command runs in, and the outputs directory", async () => {
     const commands = stubCommands();
     const workspace = await workbench().open("task");
 
-    expect(commands.makeDir).toHaveBeenCalledWith(
-      workspace.sandbox,
-      LAYOUT.project,
-    );
+    expect(commands.makeDir.mock.calls).toEqual([
+      [workspace.sandbox, LAYOUT.project],
+      [workspace.sandbox, LAYOUT.outputs],
+    ]);
   });
 
   it("kills the sandbox when its project directory can't be made", async () => {
@@ -320,9 +320,14 @@ describe("keeping a workspace for a follow-up", () => {
       .spyOn(WorkspaceCommands, "setTimeout")
       .mockResolvedValue(undefined);
 
+    const emptyDir = vi
+      .spyOn(WorkspaceCommands, "emptyDir")
+      .mockResolvedValue(undefined);
+
     const adopted = await bench.adopt("root", "first", "second");
 
     expect(adopted).toMatchObject({ sandbox, keepable: true });
+    expect(emptyDir).toHaveBeenCalledExactlyOnceWith(sandbox, LAYOUT.outputs);
 
     expect(list).toHaveBeenCalledWith({
       chain: "root",

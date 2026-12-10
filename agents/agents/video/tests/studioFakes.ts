@@ -79,6 +79,7 @@ export const CLEAN_GATE: Gate = {
   longestStillSeconds: 1,
   blankRuns: [],
   loudness: { integratedLufs: -14, truePeakDb: -1.6 },
+  clips: [],
   problems: [],
 };
 
@@ -135,6 +136,17 @@ export const stubStudio = (): FakeStudio => {
         files.set(path, new Uint8Array(bytes));
       }
     },
+  );
+
+  vi.spyOn(WorkspaceCommands, "listFiles").mockImplementation(
+    async (_sandbox, directory) =>
+      [...files]
+        .filter(([path]) => path.startsWith(`${directory}/`))
+        .map(([path, data]) => ({ path, bytes: data.length })),
+  );
+
+  vi.spyOn(WorkspaceCommands, "readStream").mockImplementation(
+    async (_sandbox, path) => new Response(files.get(path) as BodyInit).body!,
   );
 
   vi.spyOn(WorkspaceCommands, "size").mockImplementation(
@@ -253,10 +265,40 @@ export const stubStudio = (): FakeStudio => {
   };
 };
 
+const cutClips = ({ files }: FakeStudio) => {
+  const listed = files.get(projectPath("clips.json"));
+
+  const plan: { name: string; start: number; end: number; aspect?: string }[] =
+    typeof listed === "string" ? JSON.parse(listed) : [];
+
+  return plan.map(({ name, start, end, aspect }) => {
+    files.set(projectPath(`out/clips/${name}.mp4`), FAKE_VIDEO);
+
+    if (files.has(projectPath("out/captions.srt"))) {
+      files.set(
+        projectPath(`out/clips/${name}.srt`),
+        "1\n00:00:00,000 --> 00:00:01,000\nmost editors\n",
+      );
+    }
+
+    return {
+      name,
+      start,
+      end,
+      aspect: aspect ?? null,
+      focus: "face",
+      width: aspect ? 608 : 1920,
+      height: 1080,
+      tracked: true,
+    };
+  });
+};
+
 /**
  * Teaches a fake sandbox the `vid` commands an edit runs: ingest writes the base, `vid new` makes
- * each shot's files, snap makes a frame sheet, assemble and gate write the video and its
- * measurements, and pack writes the project's archive. Checks and renders succeed until a test adds
+ * each shot's files, snap makes a frame sheet, assemble writes the video, the clips clips.json lists
+ * and the record of both, gate writes the measurements, and pack writes the project's archive.
+ * Checks and renders succeed until a test adds
  * its own handler.
  *
  * @param studio The fake sandbox.
@@ -272,9 +314,9 @@ export const stubVid = (studio: FakeStudio, gate: Gate = CLEAN_GATE) => {
   studio.on(/vid new/, (command) => {
     [
       ...command.matchAll(
-        /vid new (\S+) --start (\S+) --end (\S+)( --overlay)?/g,
+        /vid new (\S+) --start (\S+) --end (\S+)( --overlay)?(?: --clip (\S+))?/g,
       ),
-    ].forEach(([, id, start, end, overlay]) => {
+    ].forEach(([, id, start, end, overlay, clip]) => {
       const shot = {
         id,
         start: Number(start),
@@ -283,8 +325,9 @@ export const stubVid = (studio: FakeStudio, gate: Gate = CLEAN_GATE) => {
         width: 1920,
         height: 1080,
         fps: 30,
-        layer: overlay ? "overlay" : "full",
+        layer: overlay || clip ? "overlay" : "full",
         matte: false,
+        ...(clip ? { clip } : {}),
       };
 
       files.set(projectPath(`shots/${id}/shot.json`), JSON.stringify(shot));
@@ -313,13 +356,16 @@ export const stubVid = (studio: FakeStudio, gate: Gate = CLEAN_GATE) => {
         ...JSON.parse(files.get(path) as string),
         signature: String(files.get(path.replace("shot.json", "index.html"))),
       }))
-      .map(({ id, start, end, layer, signature }) => ({
+      .map(({ id, start, end, layer, signature, clip }) => ({
         id,
         start,
         end,
         layer,
         signature,
+        clip: clip ?? null,
       }));
+
+    const clips = cutClips(studio);
 
     files.set(projectPath("out/final.mp4"), FAKE_VIDEO);
 
@@ -331,13 +377,14 @@ export const stubVid = (studio: FakeStudio, gate: Gate = CLEAN_GATE) => {
         shots,
         audio: [],
         footage: "uncut",
+        clips,
       }),
     );
 
     return { output: "Assembled out/final.mp4" };
   });
 
-  studio.on(/vid strip final/, (command) => {
+  studio.on(/vid strip/, (command) => {
     [...command.matchAll(/--output (\S+?\.jpg)/g)].forEach(([, sheet]) =>
       files.set(projectPath(sheet!), FAKE_JPEG),
     );

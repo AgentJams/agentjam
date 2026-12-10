@@ -1,6 +1,6 @@
 ---
 name: ui-changes
-description: Build or change a web interface within the repository's design system, check it in a real browser with dev shot, which screenshots the page and reports its console errors and failed requests, and leave before and after screenshots for the requester. Use when a task changes what a page looks like or how it behaves.
+description: Build or change a web interface within the repository's design system, check it in a real browser with dev shot, which screenshots the page and reports its console errors and failed requests, and leave before and after screenshots, and a recording when the change moves, for the requester. Use when a task changes what a page looks like or how it behaves.
 ---
 
 # UI Changes
@@ -14,8 +14,9 @@ See the page with your change, and show it beside the page as the base branch ha
 4. Take the changed page with `dev shot <url> --name <page>-after`, where `<page>` is a short name for the page, such as `checkout`. Add `--wait-for <selector>` when the content loads late, `--full-page` for a long page, and `--width 390 --height 844` for a phone.
 5. Read what the command printed, since a console error, an uncaught exception or a failed request it lists is a bug to fix. Then open the PNG it saved under `/home/user/task/shots/` with your read tool and look at it.
 6. Walk the states the change has: empty, loading, error, long text, many items, a narrow screen, and the keyboard alone.
-7. Take the before shot, as the next section says, once the page is right.
-8. Stop every server you started when you're done.
+7. When the change moves, such as an animation, a transition or a flow across steps, record it with `dev record <url> --name <page>-demo --seconds <n>`, which records up to 60 seconds once the page settles.
+8. Take the before shot, as the next section says, once the page is right.
+9. Stop every server you started when you're done.
 
 `references/checklist.md` lists what to look for in the screenshots and the markup.
 
@@ -35,6 +36,8 @@ The PNG files in `/home/user/task/shots/` are delivered to the requester with yo
 - Name a pair `<page>-before` and `<page>-after`, which the report lists as one page before and with the change.
 - Keep only the shots worth showing. Take a retake under the same name, so it replaces the earlier one, and delete a shot you took only to look at with `rm`.
 - Prefer the default viewport to `--full-page` when the whole page isn't the point, since a very long page can pass the size limit and then isn't delivered.
+
+The WebM videos in `/home/user/task/recordings/` are delivered with them: at most 2, each at most 200 MiB. Record only what a still can't show, and delete a take you don't want delivered.
 
 ## Design
 

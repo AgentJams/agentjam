@@ -296,7 +296,7 @@ class RemoteOAuth:
 
 @dataclass(frozen=True, kw_only=True)
 class RemoteCredentials:
-    """Reaches the credentials the AgentJam network holds for secret connections and OAuth grants, through its API and credential proxy."""
+    """Reaches the credentials the AgentJam platform holds for secret connections and OAuth grants, through its API and credential proxy."""
 
     api_url: str
     proxy_url: str

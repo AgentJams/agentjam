@@ -6,7 +6,7 @@ import { reopenRows, toLedger } from "../src/brief/utils.js";
 import { DEFAULT_MODEL } from "../src/model/constants.js";
 import { MAX_STRIPS } from "../src/review/constants.js";
 import { ReviewServices } from "../src/review/services.js";
-import type { ReviewRequest } from "../src/review/types.js";
+import type { ReviewedClip, ReviewRequest } from "../src/review/types.js";
 import {
   evidenceSpan,
   measurementLines,
@@ -39,15 +39,44 @@ const row = (changes: Partial<LedgerRow> = {}): LedgerRow => ({
 });
 
 const SHOTS = [
-  { id: "stone-age", start: 3, end: 8, layer: "full" },
-  { id: "labels", start: 9, end: 11.5, layer: "overlay" },
+  { id: "stone-age", start: 3, end: 8, layer: "full", clip: null },
+  { id: "labels", start: 9, end: 11.5, layer: "overlay", clip: null },
+];
+
+const CLIP_SHOTS = [
+  ...SHOTS,
+  { id: "hook", start: 2.5, end: 5, layer: "overlay", clip: "teaser" },
+];
+
+const CLIPS: ReviewedClip[] = [
+  {
+    name: "teaser",
+    start: 2,
+    end: 9,
+    width: 608,
+    height: 1080,
+    durationSeconds: 7,
+    loudnessLufs: -14,
+    captionsFile: "clip-teaser.srt",
+  },
+  {
+    name: "recap",
+    start: 6,
+    end: 12,
+    width: 1920,
+    height: 1080,
+    durationSeconds: 6,
+    loudnessLufs: null,
+    captionsFile: null,
+  },
 ];
 
 const request = (
   rows: LedgerRow[] = [row({ shots: ["stone-age"] })],
+  clips: ReviewedClip[] = [],
 ): ReviewRequest => ({
   rows,
-  shots: SHOTS,
+  shots: clips.length > 0 ? CLIP_SHOTS : SHOTS,
   video: {
     durationSeconds: 12,
     sourceSeconds: 20,
@@ -61,6 +90,7 @@ const request = (
     addedAudio: ["media/bed.wav"],
     maxDurationSeconds: 15,
     tokens: ":root { --accent: #ee8148; }",
+    clips,
   },
 });
 
@@ -74,9 +104,11 @@ const assembly = (
     end: 1,
     layer: "full",
     signature,
+    clip: null,
   })),
   audio: [],
   footage,
+  clips: [],
 });
 
 afterEach(() => {
@@ -132,18 +164,21 @@ describe("review evidence", () => {
     expect(strips).toEqual([
       {
         name: "overview",
+        clip: null,
         span: { start: 0, end: 30 },
         frames: 12,
         rows: ["d3"],
       },
       {
         name: "3-8",
+        clip: null,
         span: { start: 3, end: 8 },
         frames: 6,
         rows: ["d1", "d2"],
       },
       {
         name: "3-11.5",
+        clip: null,
         span: { start: 3, end: 11.5 },
         frames: 6,
         rows: ["d4"],
@@ -151,9 +186,103 @@ describe("review evidence", () => {
     ]);
 
     expect(stripsCommand(strips.slice(0, 2))).toBe(
-      "rm -rf out/review && printf '%s\\n' '--from 0 --to 30 --frames 12 --output out/review/overview.jpg' " +
-        "'--from 3 --to 8 --frames 6 --output out/review/3-8.jpg' | xargs -P 6 -L 1 vid strip final",
+      "rm -rf out/review && printf '%s\\n' 'final --from 0 --to 30 --frames 12 --output out/review/overview.jpg' " +
+        "'final --from 3 --to 8 --frames 6 --output out/review/3-8.jpg' | xargs -P 6 -L 1 vid strip",
     );
+  });
+
+  it("plans strips of the clips alone when the edit is delivered as clips, each row in the clip that shows it", () => {
+    const strips = planStrips(
+      [
+        row({ id: "d1", shots: ["hook"] }),
+        row({ id: "d2", shots: ["labels"] }),
+        row({ id: "d3", span: null }),
+        row({ id: "d4", span: { start: 0, end: 0.4 } }),
+        row({ id: "d5", shots: ["stone-age"] }),
+      ],
+      CLIP_SHOTS,
+      12,
+      CLIPS,
+    );
+
+    expect(strips).toEqual([
+      {
+        name: "clip-teaser",
+        clip: "teaser",
+        span: { start: 0, end: 7 },
+        frames: 12,
+        rows: ["d3", "d4"],
+      },
+      {
+        name: "clip-recap",
+        clip: "recap",
+        span: { start: 0, end: 6 },
+        frames: 12,
+        rows: [],
+      },
+      {
+        name: "clip-teaser_0.5-3",
+        clip: "teaser",
+        span: { start: 0.5, end: 3 },
+        frames: 6,
+        rows: ["d1"],
+      },
+      {
+        name: "clip-recap_3-5.5",
+        clip: "recap",
+        span: { start: 3, end: 5.5 },
+        frames: 6,
+        rows: ["d2"],
+      },
+      {
+        name: "clip-teaser_1-6",
+        clip: "teaser",
+        span: { start: 1, end: 6 },
+        frames: 6,
+        rows: ["d5"],
+      },
+    ]);
+
+    expect(stripsCommand(strips.slice(0, 3))).toBe(
+      "rm -rf out/review && printf '%s\\n' " +
+        "'out/clips/teaser.mp4 --from 0 --to 7 --frames 12 --output out/review/clip-teaser.jpg' " +
+        "'out/clips/recap.mp4 --from 0 --to 6 --frames 12 --output out/review/clip-recap.jpg' " +
+        "'out/clips/teaser.mp4 --from 0.5 --to 3 --frames 6 --output out/review/clip-teaser_0.5-3.jpg' " +
+        "| xargs -P 6 -L 1 vid strip",
+    );
+  });
+
+  it("refuses to put a clip name that isn't safe in a path into the strips command", () => {
+    const strip = {
+      name: "clip-teaser",
+      clip: "teaser.mp4; rm -rf /",
+      span: { start: 0, end: 7 },
+      frames: 12,
+      rows: [],
+    };
+
+    expect(() => stripsCommand([strip])).toThrow(
+      'The clip name "teaser.mp4; rm -rf /" isn\'t one clips.json allows',
+    );
+  });
+
+  it("judges rows past the most strips it makes from the overview of their clip", () => {
+    const rows = Array.from({ length: MAX_STRIPS + 2 }, (_, index) =>
+      row({
+        id: `d${index + 1}`,
+        span: { start: 2 + index * 0.2, end: 2.6 + index * 0.2 },
+      }),
+    );
+
+    const strips = planStrips(rows, CLIP_SHOTS, 12, CLIPS);
+
+    expect(strips).toHaveLength(MAX_STRIPS + CLIPS.length);
+
+    expect(strips.flatMap((strip) => strip.rows).toSorted()).toEqual(
+      rows.map(({ id }) => id).toSorted(),
+    );
+
+    expect(strips[0]!.rows.length + strips[1]!.rows.length).toBe(2);
   });
 
   it("judges rows past the most strips it makes from the overview", () => {
@@ -201,6 +330,16 @@ describe("review evidence", () => {
       "Its loudness couldn't be measured",
       "No captions file is delivered with it",
       "No sound was added over the footage",
+    ]);
+
+    expect(measurementLines(request([], CLIPS).video)).toEqual([
+      "The edit is delivered as 2 clips cut from one edited video, and only the clips are judged",
+      "The edited video runs 12.0 seconds, and the footage the requester sent runs 20.0",
+      "It keeps these spans of that footage, in seconds, and drops the rest: 0.0-5.0, 13.0-20.0",
+      "The requester allows each clip at most 15 seconds",
+      "Clip teaser shows 2.0-9.0s of the edited video: 7.0 seconds at 608x1080, at -14.0 LUFS, with its captions file clip-teaser.srt",
+      "Clip recap shows 6.0-12.0s of the edited video: 6.0 seconds at 1920x1080, whose loudness couldn't be measured, with no captions file",
+      "Sound was added over the footage: media/bed.wav",
     ]);
 
     expect(transcriptLines(STUDIO_BASE.words)).toEqual([
@@ -288,13 +427,14 @@ const reviewEdit = (
   model: MockLanguageModelV4,
   studio = stubStudio(),
   rows?: LedgerRow[],
+  clips?: ReviewedClip[],
 ) => {
   const { task } = fakeTask();
 
   stubVid(studio);
 
   return ReviewServices.review(
-    request(rows),
+    request(rows, clips),
     studio.workspace,
     studioContext(task, { review: model }),
     startClock(editBudget(12), model, Date.now()),
@@ -338,6 +478,28 @@ describe("ReviewServices", () => {
     expect(promptText(call!)).toContain("0.0s: most editors are stuck");
     expect(promptText(call!)).toContain("You did not make the edit");
     expect(studio.files.has(projectPath("out/review/3-8.jpg"))).toBe(true);
+  });
+
+  it("shows the reviewer frames of the clips, not of the video they were cut from", async () => {
+    const model = reviewerModel();
+    const studio = stubStudio();
+
+    await reviewEdit(model, studio, [row({ shots: ["hook"] })], CLIPS);
+
+    const prompt = promptText(model.doGenerateCalls[0]!);
+
+    expect(prompt).toContain("Frames Of Clip teaser From 0.5s To 3.0s");
+    expect(prompt).toContain("It shows the whole clip, for the craft notes.");
+    expect(prompt).toContain("The edit is delivered as 2 clips");
+    expect(prompt).not.toContain("It shows the whole video");
+
+    expect(
+      studio.files.has(projectPath("out/review/clip-teaser_0.5-3.jpg")),
+    ).toBe(true);
+
+    expect(studio.files.has(projectPath("out/review/overview.jpg"))).toBe(
+      false,
+    );
   });
 
   it("asks again for a review that leaves a direction out, and gives up after two drafts", async () => {

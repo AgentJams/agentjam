@@ -21,6 +21,7 @@ import {
   LOCKDOWN_TIMEOUT_MS,
   MAX_AUDIT_BYTES,
   MAX_DELIVERY_BYTES,
+  OUTPUTS_DIR,
   POLICY_FILE,
   PREFLIGHT_CHECKS,
   PREFLIGHT_SCRIPT,
@@ -58,6 +59,7 @@ export const workbench = new Workbench({
     project: PROJECT_DIR,
     skills: SKILLS_DIR,
     uploads: UPLOADS_DIR,
+    outputs: OUTPUTS_DIR,
   },
   envs: SANDBOX_ENVS,
   timeoutMs: SANDBOX_TIMEOUT_MS,
@@ -154,6 +156,22 @@ class Services {
     );
 
     return trail.split("\n").filter((line) => line.trim() !== "").length;
+  }
+
+  public deliverOutputs(
+    workspace: Workspace,
+    task: IncomingTask,
+    secrets: string[],
+  ) {
+    return workbench.deliverOutputs(workspace, task, this.redaction(secrets));
+  }
+
+  public outputsGuide(secrets: string[]) {
+    return workbench.outputsGuide(this.redaction(secrets));
+  }
+
+  private redaction(secrets: string[]) {
+    return { redact: (text: string) => redacted(text, secrets) };
   }
 
   private hold(

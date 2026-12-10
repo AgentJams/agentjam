@@ -339,14 +339,14 @@ export class AlreadyConnectedError extends AgentJamError {
   }
 }
 
-/** Thrown by a `connectionFetch()` function when the network refuses to send a request, such as one the skill's allowlist doesn't permit. */
+/** Thrown by a `connectionFetch()` function when the platform refuses to send a request, such as one the skill's allowlist doesn't permit. */
 export class RequestRefusedError extends AgentJamError {
   public override readonly name = "RequestRefusedError";
 
   constructor(
     /** The provider of the secret connection the request was for. */
     public readonly provider: string,
-    /** Why the network refused, such as `unlisted_request`, `invalid_target` or `rate_limited`. */
+    /** Why the platform refused, such as `unlisted_request`, `invalid_target` or `rate_limited`. */
     public readonly reason: string,
     message: string,
   ) {

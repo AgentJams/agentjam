@@ -20,7 +20,7 @@
     "test": "vitest run"
   },
   "author": "AgentJam Team",
-  "license": "Apache-2.0",
+  "license": "ISC",
   "dependencies": {
     "@agentjam/lib-harness": "workspace:*",
     "mongodb-memory-server": "catalog:"

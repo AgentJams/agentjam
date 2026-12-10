@@ -1,3 +1,4 @@
+import type { Types } from "mongoose";
 import {
   DATADOG_CUSTOM_VARIABLES_PATH,
   DATADOG_NOTIFICATION_RULES_PATH,
@@ -18,7 +19,12 @@ import {
   grafanaUrl,
   requestJson,
 } from "../telemetry/utils.js";
-import { AlertWatchModel } from "./models.js";
+import {
+  AlertInvestigationModel,
+  AlertScopeModel,
+  AlertWatchModel,
+} from "./models.js";
+import type { AlertInvestigationRecord } from "./types.js";
 
 class AlertWatches {
   public find(scheduleId: string) {
@@ -27,6 +33,52 @@ class AlertWatches {
 
   public remove(scheduleId: string) {
     return AlertWatchModel.deleteOne({ scheduleId });
+  }
+}
+
+class AlertScopes {
+  public set(scheduleId: string, scope: string) {
+    return AlertScopeModel.updateOne(
+      { scheduleId },
+      { $set: { scope } },
+      { upsert: true },
+    );
+  }
+
+  public find(scheduleId: string) {
+    return AlertScopeModel.findOne({ scheduleId }).lean();
+  }
+
+  public remove(scheduleId: string) {
+    return AlertScopeModel.deleteOne({ scheduleId });
+  }
+}
+
+class AlertInvestigations {
+  public async record(principal: string, repository: string) {
+    const investigation = await AlertInvestigationModel.create({
+      principal,
+      repository,
+      startedAt: new Date(),
+    });
+
+    return investigation.toObject();
+  }
+
+  public countThrough(
+    { _id, principal, repository }: AlertInvestigationRecord,
+    since: Date,
+  ) {
+    return AlertInvestigationModel.countDocuments({
+      principal,
+      repository,
+      startedAt: { $gte: since },
+      _id: { $lte: _id },
+    });
+  }
+
+  public remove(id: Types.ObjectId) {
+    return AlertInvestigationModel.deleteOne({ _id: id });
   }
 }
 
@@ -85,5 +137,9 @@ class LegacySubscriptions {
 }
 
 export const AlertWatchCommands = new AlertWatches();
+
+export const AlertInvestigationCommands = new AlertInvestigations();
+
+export const AlertScopeCommands = new AlertScopes();
 
 export const LegacySubscriptionCommands = new LegacySubscriptions();

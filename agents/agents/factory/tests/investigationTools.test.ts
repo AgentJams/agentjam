@@ -97,6 +97,10 @@ const accepts = (tool: Tool | undefined, input: unknown) => {
 const fakeTelemetry = (series: MetricSeries[] = []) =>
   ({
     getAlert: vi.fn(async () => ALERT),
+    inspectRule: vi.fn(async () => ({
+      query: ALERT.query,
+      returnsData: true,
+    })),
     listAlerts: vi.fn(async () => [OLDER_ALERT, ALERT]),
     queryMetric: vi.fn(async () => series),
   }) satisfies TelemetryAdapter;

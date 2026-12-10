@@ -17,6 +17,7 @@ import type {
 import { isAtLeast } from "../coder/utils.js";
 import { IncidentCommands } from "./commands.js";
 import {
+  ALERT_REPEAT_WINDOW_MS,
   DUPLICATE_WINDOW_MS,
   MAX_DEDUPE_EVIDENCE_CHARS,
   MAX_DUPLICATE_CANDIDATES,
@@ -36,8 +37,8 @@ class Services {
   /**
    * Files a report as an incident, unless it repeats a report already filed or describes the same problem
    * as an incident still open in the same repository, so each problem is investigated and fixed once. A
-   * report with a stack trace is matched by its fingerprint first, exactly and without the model, and
-   * only a report no fingerprint matches goes to the model's duplicate check.
+   * report with a stack trace is matched by its fingerprint first, and an alert by its rule and labels, exactly
+   * and without the model, and only a report neither matches goes to the model's duplicate check.
    *
    * Postcondition: the report's source key belongs to exactly one of the principal's incidents, and the model
    * usage of the duplicate check is reported with `incrementCost()`.
@@ -72,6 +73,7 @@ class Services {
       // are one incident whatever the model would have made of their wording.
       const duplicate =
         (await this.findSameFingerprint(report)) ??
+        (await this.findSameAlert(report)) ??
         (await this.findDuplicate(model, task, report));
 
       if (duplicate !== undefined) {
@@ -248,6 +250,25 @@ class Services {
       repository,
       fingerprint,
       new Date(Date.now() - DUPLICATE_WINDOW_MS),
+    );
+
+    return incident ?? undefined;
+  }
+
+  private async findSameAlert({
+    principal,
+    repository,
+    alertKey,
+  }: IncidentReport) {
+    if (alertKey === undefined) {
+      return undefined;
+    }
+
+    const incident = await IncidentCommands.findByAlertKey(
+      principal,
+      repository,
+      alertKey,
+      new Date(Date.now() - ALERT_REPEAT_WINDOW_MS),
     );
 
     return incident ?? undefined;

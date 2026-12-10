@@ -65,7 +65,8 @@ export const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-// INVARIANT: these tokens mirror the AgentJam web app's theme, so the secret pages read as part of AgentJam.
+// INVARIANT: these tokens mirror the AgentJam web app's Tempo theme (platform/frontend
+// styles/themes and globals.css), so the secret pages read as part of AgentJam.
 export const SECRET_PAGE_STYLES = `
 :root {
   color-scheme: light dark;

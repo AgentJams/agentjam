@@ -62,7 +62,7 @@ export type ScheduleEndCode =
 
 /** What the requester's human must do before a proposal starts or goes on: connect their account with `provider` at `url`. */
 export type ProposalAction = {
-  /** Marks an OAuth connection, or a secret connection whose credential the human enters in a form the network hosts. */
+  /** Marks an OAuth connection, or a secret connection whose credential the human enters in a form the platform hosts. */
   kind: "oauth" | "credential_form";
   /** The provider whose account the human connects. */
   provider: string;
@@ -413,6 +413,13 @@ export type Envelope = Routing &
     /** Sent by the relay on behalf of `from`, the requester, once `principal`'s human asks for a fresh link to connect `provider` again for schedule `proposalId`, which waits on it. */
     | {
         type: "connection.relink";
+        proposalId: string;
+        principal: string;
+        provider: string;
+      }
+    /** Sent by the relay on behalf of `from`, the requester, once another proposal of `principal`'s human connected `provider` while proposal `proposalId` still waits on it. */
+    | {
+        type: "connection.recheck";
         proposalId: string;
         principal: string;
         provider: string;

@@ -2,7 +2,6 @@ import { MarkdownPromptRenderer } from "@4arch/strompt";
 import {
   CHAIN_FILES_NOTE,
   DEFAULT_UPLOAD_LIMITS,
-  keptSandboxText,
   uploadLimitsText,
   UploadServices,
 } from "@agentjam/lib-harness";
@@ -76,8 +75,8 @@ const description = () => {
           "Other attached files, such as a HAR capture, an API collection or notes on the website, are copied " +
             `into the test's sandbox to read, ${uploadLimitsText(DEFAULT_UPLOAD_LIMITS)}. A HAR capture or an API ` +
             "collection can hold live session tokens and passwords, so attach only one recorded with a test account. " +
-            `${CHAIN_FILES_NOTE} ${keptSandboxText(" that tests the same origin the same way")} The test account is ` +
-            "deleted from the sandbox before it's kept, and the follow-up's own is written in.",
+            `${CHAIN_FILES_NOTE} A follow-up never finds the earlier test's account: it's deleted from the sandbox ` +
+            "when the test ends, and the follow-up's own is written in.",
         );
       })
       .subsection("Scope", (subsection) => {

@@ -83,7 +83,8 @@ const description = () => {
     skillSection
       .subsection("Description", (subsection) => {
         subsection.text(
-          `Books an offer from "${SEARCH_SKILL}" and returns the airline's booking reference.`,
+          `Books an offer from "${SEARCH_SKILL}" before its expiresAt and returns the airline's booking ` +
+            "reference in booking.json. Propose it with maxPriceCents of at least the offer's estimatedBookingChargeCents.",
         );
       })
       .subsection("After Booking", (subsection) => {

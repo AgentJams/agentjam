@@ -352,11 +352,60 @@ describe.skipIf(!HAS_PYTHON)("dev check", () => {
         result.project,
         result.kind,
         result.exitCode,
+        result.rerun,
       ]),
     ).toEqual([
-      [".", "lint", 0],
-      [".", "test", 0],
+      [".", "lint", 0, "npm run lint"],
+      [".", "test", 0, "npm run test"],
     ]);
+  });
+
+  it("ends with each command it ran as a reviewer would run it from the repository's root", () => {
+    const space = open({
+      "api/package.json": NODE_PROJECT["package.json"],
+      "api/package-lock.json": "{}",
+      "api/lint.mjs": NODE_PROJECT["lint.mjs"],
+      "api/price.mjs": NODE_PROJECT["price.mjs"],
+      Makefile: "lint:\n\ttrue\n",
+    });
+
+    installHook(space, PASSING_HOOK);
+
+    writeTree(space.repository, {
+      "api/price.mjs": FIX["price.mjs"],
+      "notes.md": "Prices are percentages.\n",
+    });
+
+    const { stdout } = dev(space, ["check", "--only", "lint,hooks"]);
+
+    expect(stdout).toMatch(
+      /dev check: passed\nCommands run, as a reviewer would run them from the repository's root:\n {2}make lint\n {2}cd api && npm run lint\n {2}git hook run pre-commit\n$/,
+    );
+
+    expect(
+      taskJson(space, "checks.json").results.map(
+        ({ rerun }: Record<string, unknown>) => rerun,
+      ),
+    ).toEqual([
+      "make lint",
+      "cd api && npm run lint",
+      "git hook run pre-commit",
+    ]);
+  });
+
+  it("quotes a project directory a shell would split", () => {
+    const space = open({
+      "web app/package.json": NODE_PROJECT["package.json"],
+      "web app/package-lock.json": "{}",
+      "web app/lint.mjs": NODE_PROJECT["lint.mjs"],
+      "web app/price.mjs": NODE_PROJECT["price.mjs"],
+    });
+
+    writeTree(space.repository, { "web app/price.mjs": FIX["price.mjs"] });
+
+    expect(dev(space, ["check", "--only", "lint"]).stdout).toContain(
+      "  cd 'web app' && npm run lint",
+    );
   });
 
   it("fails with the end of the failing command's output and a log of all of it", () => {
@@ -511,6 +560,7 @@ describe.skipIf(!HAS_PYTHON)("dev check", () => {
 
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Nothing differs from the base commit.");
+    expect(stdout).not.toContain("Commands run");
 
     expect(taskJson(space, "checks.json")).toMatchObject({
       changed: [],
@@ -680,10 +730,15 @@ describe.skipIf(!HAS_PYTHON)("dev prove", () => {
       "PROVED: the command passes with the fix, and fails with exit code 1",
     );
 
+    expect(stdout).toMatch(
+      /\nCommands run, as a reviewer would run them from the repository's root:\n {2}node --test\n$/,
+    );
+
     expect(exitCode).toBe(0);
 
     expect(taskJson(space, "prove.json")).toMatchObject({
       command: "node --test",
+      rerun: "node --test",
       tests: ["price.test.mjs"],
       revertedFiles: ["price.mjs", "rounding.mjs"],
       withFix: { exitCode: 0 },
@@ -697,6 +752,30 @@ describe.skipIf(!HAS_PYTHON)("dev prove", () => {
 
     expect(existsSync(path.join(space.repository, "rounding.mjs"))).toBe(true);
     expect(status(space)).toBe(before);
+  });
+
+  it("runs a command given as one argument through a shell from the repository's root, without a wrapper", () => {
+    const space = open({
+      "shop/package.json": NODE_PROJECT["package.json"],
+      "shop/price.mjs": NODE_PROJECT["price.mjs"],
+    });
+
+    writeTree(space.repository, {
+      "shop/price.mjs": FIX["price.mjs"],
+      "shop/price.test.mjs": TEST["price.test.mjs"],
+    });
+
+    const { status: exitCode, stdout } = dev(space, [
+      "prove",
+      "--test",
+      "shop/price.test.mjs",
+      "--",
+      "cd shop && node --test",
+    ]);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toMatch(/ {2}cd shop && node --test\n$/);
+    expect(taskJson(space, "prove.json").rerun).toBe("cd shop && node --test");
   });
 
   it("refuses a test that passes with or without the fix", () => {

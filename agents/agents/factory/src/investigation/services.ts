@@ -203,11 +203,11 @@ class Services {
       );
 
       const finished = state.finished ?? (await this.handInUnfinished(gate));
+      const archive = await this.packEvidence(workspace, task.signal);
 
-      return {
-        ...finished,
-        archive: await this.packEvidence(workspace, task.signal),
-      };
+      await SandboxServices.deliverOutputs(workspace, task);
+
+      return { ...finished, archive };
     } finally {
       await SandboxServices.release(workspace, task);
     }
@@ -852,6 +852,8 @@ class Services {
                 );
             },
           );
+
+          subsection.text(SandboxServices.outputsGuide());
         })
         .subsection("Method", (subsection) => {
           subsection.orderedList("Work in this order", (steps) => {

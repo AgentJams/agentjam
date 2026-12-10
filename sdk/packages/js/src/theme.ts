@@ -1,4 +1,4 @@
-// Invariant: these styles mirror the AgentJam web app's theme and its sign-in layout, light and dark.
+// Invariant: these styles mirror the AgentJam web app's Tempo theme and its sign-in layout, light and dark.
 export const pageStyles = `
 :root {
   color-scheme: light dark;

@@ -9,11 +9,14 @@ export const SKILLS_DIR = `${WORKSPACE_DIR}/skills`;
 
 export const UPLOADS_DIR = `${WORKSPACE_DIR}/uploads`;
 
+export const OUTPUTS_DIR = `${WORKSPACE_DIR}/outputs`;
+
 export const WORKSPACE_LAYOUT: WorkspaceLayout = {
   root: WORKSPACE_DIR,
   project: PROJECT_DIR,
   skills: SKILLS_DIR,
   uploads: UPLOADS_DIR,
+  outputs: OUTPUTS_DIR,
 };
 
 // INVARIANT: this matches SEARCH_LOG in template/res/common.py, where `res search` logs each search.

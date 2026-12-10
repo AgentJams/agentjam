@@ -6,6 +6,7 @@ from agentjam._principals import resolve_chain_principal
 from agentjam._protocol import (
     ActionsEnvelope,
     ConnectionReadyEnvelope,
+    ConnectionRecheckEnvelope,
     ConnectionRequiredEnvelope,
     CopiedAction,
     DelegatedTask,
@@ -72,6 +73,16 @@ def is_from(action: TrackedAction | CopiedAction, origin: ActionOrigin | None) -
 
 def is_done(link: Link) -> bool:
     return all(action.status == "completed" for action in link.actions)
+
+
+def list_awaited(link: Link) -> list[str]:
+    return [
+        action.provider
+        for action in link.actions
+        if action.kind == "oauth"
+        and action.status == "pending"
+        and action.origin is None
+    ]
 
 
 def list_ancestors(link: Link) -> list[Link]:
@@ -219,15 +230,32 @@ class ChainBook:
         if link is None or link.executor != executor:
             return None
 
-        awaiting = [
-            action.provider
-            for action in link.actions
-            if action.kind == "oauth"
-            and action.status == "pending"
-            and action.origin is None
-        ]
+        return HeldWork(principal=link.principal, awaiting=list_awaited(link))
 
-        return HeldWork(principal=link.principal, awaiting=awaiting)
+    def recheck(
+        self, ready: ConnectionReadyEnvelope
+    ) -> list[ConnectionRecheckEnvelope]:
+        """Asks the executor of a task whose action for a provider completed to recheck its human's other open work still awaiting that provider."""
+        completed = self._links.get(request_key(ready.to, ready.proposal_id))
+        if completed is None:
+            return []
+
+        return [
+            ConnectionRecheckEnvelope(
+                id=create_id(),
+                sender=link.requester,
+                to=ready.sender,
+                proposal_id=link.task_id,
+                principal=link.principal,
+                provider=ready.provider,
+            )
+            for link in self._links.values()
+            if link is not completed
+            and link.open
+            and link.executor == ready.sender
+            and link.principal == completed.principal
+            and ready.provider in list_awaited(link)
+        ]
 
     def end(self, requester: str, id: str) -> list[ActionsEnvelope]:
         def change(link: Link) -> None:

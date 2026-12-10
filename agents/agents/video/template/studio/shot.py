@@ -5,7 +5,9 @@ beside what `new` derives for it: plate.mp4, the base's frames over its span, wh
 plays under its graphics; words.json and faces.json, what is said and where the face is, in seconds
 of the shot; and links to the vendored libraries and fonts (studio/), the page helpers (kit.js) and
 the design tokens (tokens.css). A full shot renders to render.mp4, which replaces its span of the base. An overlay
-shot renders without its footage to render.webm, a transparent layer laid over whatever is under it.
+shot renders without its footage to render.webm, a transparent layer laid over whatever is under it. A clip shot is
+an overlay made for one clip in clips.json alone, at the clip's size, whose plate and faces are the base's under the
+clip's crop.
 """
 
 import contextlib
@@ -19,6 +21,7 @@ from pathlib import Path
 
 import cv2
 
+import clips
 import matte
 import plate
 from common import (
@@ -110,13 +113,39 @@ def link(path, target):
 def derive(shot):
     """Writes what a shot's composition reads beside it: the plate, the words and faces, and the links."""
 
+    info = base_info()
+    crop = ["-vf", clips.shot_crop(shot, clips.find(shot["clip"], info), info)] if shot.get("clip") else []
+
     ffmpeg(
-        "-ss", f"{max(0.0, shot['start'] - 0.25 / FPS):.5f}", "-i", BASE, "-frames:v", str(shot["frames"]), "-an",
+        "-ss", f"{max(0.0, shot['start'] - 0.25 / FPS):.5f}", "-i", BASE, *crop, "-frames:v", str(shot["frames"]), "-an",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", str(PLATE_CRF), "-g", str(FPS), "-pix_fmt", "yuv420p",
         SHOTS / shot["id"] / "plate.mp4",
     )
 
     return link_footage(shot)
+
+
+def shot_faces(shot, info):
+    """Returns where the face is over a shot's span, in seconds and pixels of the shot, or none for a clip shot whose clip is gone."""
+
+    start, end = shot["start"], shot["end"]
+
+    if shot.get("clip"):
+        clip = next((clip for clip in clips.load(info) if clip["name"] == shot["clip"]), None)
+
+        return clips.shot_faces(shot, clip, info) if clip else []
+
+    return [
+        {
+            "t": round(face["t"] - start, 3),
+            "x": round(face["x"] * shot["width"]),
+            "y": round(face["y"] * shot["height"]),
+            "w": round(face["w"] * shot["width"]),
+            "h": round(face["h"] * shot["height"]),
+        }
+        for face in info["faces"]
+        if start <= face["t"] < end
+    ]
 
 
 def link_footage(shot):
@@ -130,17 +159,7 @@ def link_footage(shot):
         for word in info["words"]
         if start <= word["start"] < end
     ]
-    faces = [
-        {
-            "t": round(face["t"] - start, 3),
-            "x": round(face["x"] * shot["width"]),
-            "y": round(face["y"] * shot["height"]),
-            "w": round(face["w"] * shot["width"]),
-            "h": round(face["h"] * shot["height"]),
-        }
-        for face in info["faces"]
-        if start <= face["t"] < end
-    ]
+    faces = shot_faces(shot, info)
 
     write_json(directory / "words.json", words)
     write_json(directory / "faces.json", faces)
@@ -173,6 +192,9 @@ def describe(shot, words, faces):
         f"Shot {shot['id']} covers {shot['start']:.2f}-{shot['end']:.2f}s of the base: {shot['duration']:.2f}s, "
         f"{shot['frames']} frames at {shot['width']}x{shot['height']}. Times inside it start at 0.",
     ]
+
+    if shot.get("clip"):
+        lines.append(f"It is laid over clip {shot['clip']} alone, framed as that clip's crop, and the whole video never shows it.")
 
     if words:
         lines.append("Said in it: " + " ".join(f"{word['word']}@{word['start']:.2f}" for word in words))
@@ -226,11 +248,12 @@ def retime(shot, earlier):
     print(f"The page in {relative(directory / 'index.html')} is as it was. Check it with `vid snap {shot['id']}`, then render it again.")
 
 
-def new(shot_id, start, end, starter_name, overlay, force, keep_page):
+def new(shot_id, start, end, starter_name, overlay, force, keep_page, clip_name):
     """Makes a shot over a span of the base from a starter composition, and describes what is in it.
 
     With `keep_page`, a shot that exists keeps its page and is only moved onto the span, which is how
-    a shot follows the footage after a cut.
+    a shot follows the footage after a cut. With `clip_name`, the shot is an overlay of that clip alone,
+    and a moved clip shot stays its clip's unless another is named.
     """
 
     if not re.fullmatch(SHOT_ID, shot_id):
@@ -247,10 +270,15 @@ def new(shot_id, start, end, starter_name, overlay, force, keep_page):
 
     directory = SHOTS / shot_id
     earlier = read_json(directory / "shot.json") if keep_page and (directory / "index.html").exists() else None
-    overlay = overlay or (earlier is not None and earlier["layer"] == "overlay")
+    clip_name = clip_name or (earlier or {}).get("clip")
+    clip = clips.find(clip_name, info) if clip_name else None
+    overlay = overlay or clip is not None or (earlier is not None and earlier["layer"] == "overlay")
 
     if directory.exists() and not force and earlier is None:
         fail(f"Shot {shot_id} exists. Edit it, pass --keep-page to move it onto this span, or --force to make it again from the starter")
+
+    if clip and not clip["start"] <= start < end <= clip["end"]:
+        fail(f"A shot of clip {clip['name']} lies inside it, and the clip spans {clip['start']:.2f}-{clip['end']:.2f}s of the base")
 
     if not overlay:
         clashes = [
@@ -269,13 +297,14 @@ def new(shot_id, start, end, starter_name, overlay, force, keep_page):
         "end": end,
         "duration": round(frames / FPS, 4),
         "frames": frames,
-        "width": info["width"],
-        "height": info["height"],
+        "width": clip["width"] if clip else info["width"],
+        "height": clip["height"] if clip else info["height"],
         "fps": FPS,
         "layer": "overlay" if overlay else "full",
         "matte": False,
         "plates": [],
         "cut": info["keep"],
+        **({"clip": clip["name"]} if clip else {}),
     }
 
     if earlier is not None:
@@ -283,6 +312,9 @@ def new(shot_id, start, end, starter_name, overlay, force, keep_page):
         return
 
     page = starter(starter_name)
+
+    if clip and "cutout.webm" in page:
+        fail(f"Starter {starter_name} cuts the speaker out, which a clip shot can't: pick one that draws over the footage")
 
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir(parents=True)
@@ -407,6 +439,11 @@ def signature(shot):
 
     directory = SHOTS / shot["id"]
     made_from = [shot["start"], shot["end"], shot["layer"], shot.get("cut"), shot.get("matte", False), shot.get("plates", [])]
+
+    # WARNING: only a clip shot hashes its clip and size, so a render packed before clips existed stays current.
+    if shot.get("clip"):
+        made_from.append([shot["clip"], shot["width"], shot["height"]])
+
     digest = hashlib.sha1(compact(made_from).encode())
     authored = sorted(
         path for path in directory.iterdir()
@@ -531,7 +568,11 @@ def status():
         print("Shots: none yet")
 
     for shot in shots:
-        extras = [name for name, held in (("cutout", shot.get("matte")), (f"{len(shot.get('plates', []))} plates", shot.get("plates"))) if held]
+        extras = [
+            name
+            for name, held in (("cutout", shot.get("matte")), (f"{len(shot.get('plates', []))} plates", shot.get("plates")), (f"clip {shot.get('clip')}", shot.get("clip")))
+            if held
+        ]
         print(
             f"  {shot['id']:<24} {shot['start']:7.2f}-{shot['end']:7.2f}s  {shot['layer']:<7} {render_state(shot):<12}"
             + (f" [{', '.join(extras)}]" if extras else "")

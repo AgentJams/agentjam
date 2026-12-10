@@ -1,3 +1,4 @@
+import { MarkdownPromptRenderer } from "@4arch/strompt";
 import { modelGate, type ModelFactory } from "@agentjam/lib-models";
 import { TraceServices } from "@agentjam/lib-traces";
 import type { AgentProfile, ConnectHandlers } from "@agentjam/sdk";
@@ -21,13 +22,22 @@ class Services {
   ];
 
   public profile(): AgentProfile {
+    const descriptionRenderer = new MarkdownPromptRenderer();
+
+    descriptionRenderer.section("overview", (overviewSection) => {
+      overviewSection.subsection("Introduction", (subsection) => {
+        subsection.text(
+          "AgentJam's Security Agent, which black-box tests websites and their APIs for bugs and security " +
+            "vulnerabilities from a sandbox that reaches only the website it was authorized to test, on " +
+            "request or each time a pull request is merged. It also retests a finished test's findings, " +
+            "watches a website's attack surface for changes, and reviews the code of a repository its " +
+            "requester owns in a sandbox with no network.",
+        );
+      });
+    });
+
     return {
-      description:
-        "AgentJam's Security Agent, which black-box tests websites and their APIs for bugs and security " +
-        "vulnerabilities from a sandbox that reaches only the website it was authorized to test, on " +
-        "request or each time a pull request is merged. It also retests a finished test's findings, " +
-        "watches a website's attack surface for changes, and reviews the code of a repository its " +
-        "requester owns in a sandbox with no network",
+      description: descriptionRenderer.render(),
       skills: this.skills,
     };
   }

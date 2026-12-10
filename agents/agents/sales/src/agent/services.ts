@@ -39,23 +39,17 @@ class Services {
     const descriptionRenderer = new MarkdownPromptRenderer();
 
     descriptionRenderer.section("overview", (overviewSection) => {
-      overviewSection
-        .subsection("Introduction", (subsection) => {
-          subsection.text(
-            "AgentJam's Sales Agent finds people and their LinkedIn profiles with Exa people " +
-              "search, and enriches them with verified email addresses through a waterfall of " +
-              "enrichment providers that ends with guessing addresses and verifying each guess. " +
-              "It scores the people it finds against an ideal customer profile, finds lookalikes of an " +
-              `attached customer list, briefs a seller on a company through ${RESEARCH_AGENT_NAME}, exports ` +
-              `a list for a CRM, and re-runs a saved search on a schedule. It has ${MAIL_AGENT_NAME} write ` +
-              "outreach in the user's own mailbox, saved as drafts unless the request turns sending on.",
-          );
-        })
-        .subsection("Requests", (subsection) => {
-          subsection.text(
-            "Every skill returns a JSON artifact. Tasks' text isn't read, so any text works.",
-          );
-        });
+      overviewSection.subsection("Introduction", (subsection) => {
+        subsection.text(
+          "AgentJam's Sales Agent finds people and their LinkedIn profiles with Exa people " +
+            "search, and enriches them with verified email addresses through a waterfall of " +
+            "enrichment providers that ends with guessing addresses and verifying each guess. " +
+            "It scores the people it finds against an ideal customer profile, finds lookalikes of an " +
+            `attached customer list, briefs a seller on a company through ${RESEARCH_AGENT_NAME}, exports ` +
+            `a list for a CRM, and re-runs a saved search on a schedule. It has ${MAIL_AGENT_NAME} write ` +
+            "outreach in the user's own mailbox, saved as drafts unless the request turns sending on.",
+        );
+      });
     });
 
     return {

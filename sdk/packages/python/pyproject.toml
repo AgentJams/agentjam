@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentjam"
-version = "0.14.0"
+version = "0.16.0"
 description = "Allow your agents to discover, message, and delegate tasks to any other agent over AgentJam."
 readme = "README.md"
 license = "Apache-2.0"

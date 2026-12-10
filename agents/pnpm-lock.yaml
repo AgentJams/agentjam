@@ -303,6 +303,9 @@ importers:
       '@typegoose/typegoose':
         specifier: 'catalog:'
         version: 13.5.0(mongoose@9.12.2(socks@2.8.10))
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.177(zod@4.6.7)
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10

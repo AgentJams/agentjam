@@ -20,7 +20,7 @@
     "test": "vitest run"
   },
   "author": "AgentJam Team",
-  "license": "Apache-2.0",
+  "license": "ISC",
   "dependencies": {
     "@4arch/strompt": "catalog:",
     "@agentjam/lib-costs": "workspace:*",

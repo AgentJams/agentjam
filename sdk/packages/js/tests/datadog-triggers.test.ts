@@ -389,7 +389,7 @@ describe("Datadog monitor alerts", () => {
     const datadog = fakeDatadog();
     datadog.fetch.mockImplementation(async (input) =>
       (input as string).startsWith("/api/v2/events")
-        ? new Response("rate limited", { status: 429 })
+        ? new Response("Forbidden", { status: 403 })
         : Response.json({}),
     );
 
@@ -398,7 +398,7 @@ describe("Datadog monitor alerts", () => {
     await stop!({ reason: "closing" });
 
     expect(String(onError.mock.calls[0]![0])).toContain(
-      "Datadog answered 429 for /api/v2/events",
+      "Datadog answered 403 for /api/v2/events",
     );
   });
 });

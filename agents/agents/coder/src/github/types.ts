@@ -29,6 +29,11 @@ export type RepositoryAccess =
 
 export type RepositoryPermission = "read" | "push";
 
+export interface AccessRequest {
+  reason: string;
+  url: string;
+}
+
 export interface GitHubUser {
   id: number;
   login: string;

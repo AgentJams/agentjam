@@ -18,8 +18,11 @@ import { PiServices } from "../src/pi/services.js";
 import type { PiJob } from "../src/pi/types.js";
 import { SANDBOX_HOME, TEMPLATE_DIRECTORY } from "../src/sandbox/constants.js";
 import {
+  MAX_RECORDING_MEBIBYTES,
+  MAX_RECORDINGS,
   MAX_SCREENSHOT_MEBIBYTES,
   MAX_SCREENSHOTS,
+  RECORDINGS_DIRECTORY,
   SHOTS_DIRECTORY,
   TASK_DIRECTORY,
 } from "../src/task/constants.js";
@@ -167,6 +170,11 @@ describe("the coder's skills", () => {
 
     expect(text).toContain("--name <page>-before");
     expect(text).toContain("--name <page>-after");
+    expect(text).toContain(`${RECORDINGS_DIRECTORY}/`);
+
+    expect(text).toContain(
+      `at most ${MAX_RECORDINGS}, each at most ${MAX_RECORDING_MEBIBYTES} MiB`,
+    );
   });
 
   it("give every job that reads the requester's files a way to look at a video, frame by frame", () => {

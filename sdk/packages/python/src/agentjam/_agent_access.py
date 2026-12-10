@@ -31,6 +31,7 @@ from agentjam._errors import AgentJamError
 from agentjam._protocol import (
     ConnectedAccount,
     ConnectionReadyEnvelope,
+    ConnectionRecheckEnvelope,
     ConnectionRelinkEnvelope,
     ConnectionRequiredEnvelope,
     ConnectionRevokedEnvelope,
@@ -350,6 +351,19 @@ class AccessBroker:
         await self._post_required(
             envelope.sender, envelope.proposal_id, envelope.provider, url, LOST_GRANT
         )
+
+    async def recheck(self, envelope: ConnectionRecheckEnvelope) -> None:
+        """Readies a proposal still waiting on a provider once the account another proposal connected covers it, leaving its link otherwise."""
+        grant = ConnectionGrant(
+            requester=envelope.sender,
+            id=envelope.proposal_id,
+            principal=envelope.principal,
+        )
+        source = self._find_declared_source(envelope.provider)
+        if await source.authorize(grant) is not None:
+            return
+
+        await self.announce(ConnectionReady(provider=envelope.provider, grant=grant))
 
     def hold_events(self, holder: ConnectionHolder) -> None:
         """Holds back the connection events of the holder's proposal while it's judged, since its requester must hear

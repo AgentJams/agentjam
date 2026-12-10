@@ -1013,6 +1013,8 @@ class Services {
           await ResearchCommands.deliverFile(workspace, file, task);
         }
 
+        await SandboxServices.deliverOutputs(workspace, task);
+
         return `${report.trimEnd()}${await this.packed(session)}\n`;
       },
       { done: "Delivered the report" },
@@ -1256,7 +1258,8 @@ class Services {
             .text(
               "The project is packed and delivered with the report, so a follow-up goes on from these sources. " +
                 "Name under files only what the requester asked for besides the report.",
-            );
+            )
+            .text(SandboxServices.outputsGuide());
 
           if (this.offers(context)) {
             subsection.text(

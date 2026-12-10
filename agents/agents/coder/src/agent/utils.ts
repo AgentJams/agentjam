@@ -37,6 +37,7 @@ import type { PullRequestsInfoFile } from "../splits/types.js";
 import type { Change } from "../steering/types.js";
 import { SCREENSHOT_ROLE_PATTERN } from "../task/constants.js";
 import type {
+  Media,
   ProveFile,
   Recording,
   Recordings,
@@ -93,15 +94,37 @@ export const pullRequestBody = (
   body: string,
   stackedOn: PullRequestInfo | undefined,
   linkIssue: LinkedIssue | undefined,
+  media: Media,
 ) =>
   [
     stackedOn && `Stacked on #${stackedOn.number}.`,
     body,
+    mediaLine(media),
     linkIssue &&
       `${linkIssue.closes ? "Closes" : "Related to"} ${issueReference(linkIssue.url)}`,
   ]
     .filter(Boolean)
     .join("\n\n");
+
+export const mediaLine = ({ shots, recordings }: Media) => {
+  const delivered = [
+    { count: shots.taken.length, one: "a screenshot", many: "screenshots" },
+    { count: recordings.taken.length, one: "a recording", many: "recordings" },
+  ].filter(({ count }) => count > 0);
+
+  if (delivered.length === 0) return undefined;
+
+  const listed = delivered
+    .map(({ count, one, many }) => (count === 1 ? one : many))
+    .join(" and ");
+
+  const isSingular = delivered.length === 1 && delivered[0]!.count === 1;
+
+  return (
+    `${listed.charAt(0).toUpperCase()}${listed.slice(1)} of this change ${isSingular ? "was" : "were"} ` +
+    "delivered with the AgentJam task that opened this pull request."
+  );
+};
 
 export const resultReport = (
   outcome: string,
@@ -245,9 +268,7 @@ export const verificationNotes = ({ checks, prove, scan }: Verification) => {
 
   const unverified = [
     ...(checks === undefined
-      ? [
-          "`dev check` left no record, so nothing shows the repository's checks ran on the change.",
-        ]
+      ? ["The repository's checks weren't run on the change."]
       : []),
     ...(checks !== undefined && results.length === 0
       ? ["No project's checks cover the changed files, so none ran."]
@@ -261,9 +282,7 @@ export const verificationNotes = ({ checks, prove, scan }: Verification) => {
         ]
       : []),
     ...(prove === undefined
-      ? [
-          "`dev prove` wasn't run, so nothing shows the change's tests fail without it.",
-        ]
+      ? ["No test was shown to fail without the change."]
       : []),
     ...scanGap(scan, "gitleaks", "secrets"),
     ...scanGap(scan, "semgrep", "unsafe code"),
@@ -367,17 +386,13 @@ export const recordingNotes = (recordings: Recordings) =>
     recordings,
   );
 
-export const withScreenshots = (result: string, shots: Screenshots) =>
-  [result, ...screenshotNotes(shots)].join("\n\n");
+export const mediaNotes = ({ shots, recordings }: Media) => [
+  ...screenshotNotes(shots),
+  ...recordingNotes(recordings),
+];
 
-export const withMedia = (
-  result: string,
-  shots: Screenshots,
-  recordings: Recordings,
-) =>
-  [result, ...screenshotNotes(shots), ...recordingNotes(recordings)].join(
-    "\n\n",
-  );
+export const withMedia = (result: string, media: Media) =>
+  [result, ...mediaNotes(media)].join("\n\n");
 
 export const recordingArtifact = ({ name, stream }: Recording) =>
   artifact(stream, {
@@ -559,6 +574,7 @@ export const investigationReport = (
   repository: string,
   { realBug, rootCause, confidence, suggestedFix, files }: InvestigationFile,
   summary: string,
+  media: Media,
 ) =>
   artifact(
     [
@@ -568,6 +584,7 @@ export const investigationReport = (
       `## Suggested fix\n\n${suggestedFix}`,
       `## Files\n\n${files.map((file) => `- \`${file}\``).join("\n") || "None"}`,
       `## Summary\n\n${summary}`,
+      ...mediaNotes(media),
     ].join("\n\n"),
     {
       name: "investigation.md",

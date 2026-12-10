@@ -26,8 +26,10 @@ from agentjam import (
     ConnectionOptionCard,
     ConnectionRevokedError,
     IncomingTask,
+    MemoryRelay,
     OAuthConnection,
     OAuthPresetOptions,
+    Relay,
     Skill,
     SourceResponse,
     any_of_connections,
@@ -37,7 +39,7 @@ from agentjam._oauth_callbacks import receive_oauth_callback
 from agentjam.google import google_connection
 from agentjam.microsoft import microsoft_connection
 from tests.bound_grants import BoundGrants
-from tests.helpers import construct_id_token, launch, list_texts
+from tests.helpers import construct_id_token, launch, list_texts, wait_until
 from tests.scripted_relay import ScriptedRelay
 from tests.sources import ConnectedSource
 
@@ -80,6 +82,7 @@ class Inbox:
     started: Started
     requester: Agent
     request: asyncio.Future[ActionRequest]
+    requests: list[ActionRequest]
 
 
 def construct_grant(id: str) -> ConnectionGrant:
@@ -175,11 +178,17 @@ async def connect_through(
     )
 
 
-async def launch_inbox() -> Inbox:
+async def launch_inbox(network: Relay | None = None) -> Inbox:
     """Connects an "inbox" executor whose skill needs an email account, and an "alice" that hears what her human must do."""
     started = setup()
-    relay = ScriptedRelay()
+    relay = network or ScriptedRelay()
     request: asyncio.Future[ActionRequest] = asyncio.get_running_loop().create_future()
+    requests: list[ActionRequest] = []
+
+    def hear(heard: ActionRequest, agent: Agent) -> None:
+        requests.append(heard)
+        if not request.done():
+            request.set_result(heard)
 
     async def perform(task: IncomingTask, agent: Agent) -> str:
         credentials = await task.credentials(started.email)
@@ -202,10 +211,22 @@ async def launch_inbox() -> Inbox:
     requester = await launch(
         "alice",
         network=relay,
-        on_action_required=lambda heard, agent: request.set_result(heard),
+        on_action_required=hear,
     )
 
-    return Inbox(started, requester, request)
+    return Inbox(started, requester, request, requests)
+
+
+async def choose(started: Started, url: str | None, **params: str) -> None:
+    """Picks `params` on the chooser at `url`, then completes the consent it redirects to, if any."""
+    page = await open_chooser(started.email, url, **params)
+    if not page.location:
+        return
+
+    await receive_oauth_callback(
+        [started.email, started.gmail, started.outlook],
+        f"/oauth/callback?code=code-1&state={read_state(page.location)}",
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -721,6 +742,49 @@ class TestOnAnAgent:
         assert list_texts(await task.result()) == [
             f"outlook {WORK_ADDRESS} access-outlook"
         ]
+
+    async def test_readies_a_task_waiting_on_its_own_chooser_once_its_human_connects_an_account_for_another(
+        self,
+    ) -> None:
+        inbox = await launch_inbox(MemoryRelay(humans={"alice": PRINCIPAL}))
+
+        first, second = await asyncio.gather(
+            inbox.requester.propose("inbox", "Triage", skill="triage"),
+            inbox.requester.propose("inbox", "Triage again", skill="triage"),
+        )
+        await wait_until(lambda: len(inbox.requests) == 2)
+        await choose(
+            inbox.started, inbox.requests[0].actions[0].url, option="gmail", connect="1"
+        )
+
+        triaged = [f"gmail {PERSONAL_ADDRESS} access-gmail"]
+        assert list_texts(await first.result()) == triaged
+        assert list_texts(await second.result()) == triaged
+
+    async def test_leaves_another_humans_task_waiting_on_its_chooser(self) -> None:
+        relay = MemoryRelay(humans={"alice": PRINCIPAL, "bob": UNCONNECTED_ADDRESS})
+        inbox = await launch_inbox(relay)
+        waiting: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        bob = await launch(
+            "bob",
+            network=relay,
+            on_action_required=lambda heard, agent: waiting.set_result(None),
+        )
+
+        theirs = await bob.propose("inbox", "Triage", skill="triage")
+        await waiting
+        mine = await inbox.requester.propose("inbox", "Triage", skill="triage")
+        await choose(
+            inbox.started,
+            (await inbox.request).actions[0].url,
+            option="gmail",
+            connect="1",
+        )
+        await mine.result()
+        await asyncio.sleep(0.02)
+
+        assert mine.actions == []
+        assert [action.provider for action in theirs.actions] == ["email"]
 
     async def test_refuses_an_option_a_skill_also_declares_directly(self) -> None:
         started = setup()

@@ -24,12 +24,14 @@ export const WORKSPACE_DIR = "/home/user/sales";
 export const PROJECT_DIR = `${WORKSPACE_DIR}/project`;
 export const SKILLS_DIR = `${WORKSPACE_DIR}/skills`;
 export const UPLOADS_DIR = `${WORKSPACE_DIR}/uploads`;
+export const OUTPUTS_DIR = `${WORKSPACE_DIR}/outputs`;
 
 export const WORKSPACE_LAYOUT: WorkspaceLayout = {
   root: WORKSPACE_DIR,
   project: PROJECT_DIR,
   skills: SKILLS_DIR,
   uploads: UPLOADS_DIR,
+  outputs: OUTPUTS_DIR,
 };
 
 export const CLI_DIR = "/opt/leads";

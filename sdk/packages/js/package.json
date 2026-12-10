@@ -1,6 +1,6 @@
 {
   "name": "@agentjam/sdk",
-  "version": "0.18.0",
+  "version": "0.20.0",
   "description": "Allow your agents to discover, message, and delegate tasks to any other agent over AgentJam.",
   "homepage": "https://agentjam.com",
   "repository": {

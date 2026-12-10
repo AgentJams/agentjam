@@ -178,7 +178,8 @@ const pullRequestRoutes = (number: number): Record<string, () => unknown> => ({
  * open numbered from `PULL_REQUEST_NUMBER` up, and every pull request asked for is open on a branch of the
  * repository.
  *
- * Postcondition: until globals are unstubbed, each GitHub request is recorded, and requests no route answers get a 404.
+ * Postcondition: until globals are unstubbed, each GitHub request is recorded, and requests no route answers, or
+ * whose route answers `undefined`, get a 404.
  *
  * @param overrides What GitHub answers instead, keyed by method and path, such as `GET /repos/acme/shop/pulls/7`.
  * @return The GitHub requests made so far, which grows as more arrive.
@@ -244,7 +245,7 @@ export const fakeGitHub = (overrides: Record<string, () => unknown> = {}) => {
       }
 
       const text = await request.text();
-      const answer = routeOf(request.method, url.pathname);
+      const answer = routeOf(request.method, url.pathname)?.();
 
       requests.push({
         method: request.method,
@@ -256,9 +257,13 @@ export const fakeGitHub = (overrides: Record<string, () => unknown> = {}) => {
       const created =
         request.method === "POST" && url.pathname !== GRAPHQL_PATH;
 
-      return answer === undefined
-        ? Response.json({ message: "Not Found" }, { status: 404 })
-        : Response.json(answer(), { status: created ? 201 : 200 });
+      const response =
+        answer === undefined
+          ? Response.json({ message: "Not Found" }, { status: 404 })
+          : Response.json(answer, { status: created ? 201 : 200 });
+
+      // WARNING: Octokit's paginator reads the next page's address relative to `url`, which only a real fetch sets.
+      return Object.defineProperty(response, "url", { value: request.url });
     },
   );
 

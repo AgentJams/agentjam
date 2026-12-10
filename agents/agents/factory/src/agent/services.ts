@@ -1,3 +1,4 @@
+import { MarkdownPromptRenderer } from "@4arch/strompt";
 import { modelGate, type ModelFactory } from "@agentjam/lib-models";
 import { TraceServices } from "@agentjam/lib-traces";
 import type { AgentProfile, ConnectHandlers } from "@agentjam/sdk";
@@ -52,17 +53,26 @@ class Services {
   ];
 
   public profile(): AgentProfile {
+    const descriptionRenderer = new MarkdownPromptRenderer();
+
+    descriptionRenderer.section("overview", (overviewSection) => {
+      overviewSection.subsection("Introduction", (subsection) => {
+        subsection.text(
+          "AgentJam's Software Factory Agent, which investigates bug reports against GitHub repositories, " +
+            "works the GitHub and Jira issues assigned to it, and fixes the errors Sentry and PagerDuty report and " +
+            "the alerts Datadog and Grafana raise, reading their telemetry and your Splunk, PostHog or " +
+            `Datadog logs, deduplicating them and having ${CODER_AGENT_NAME} open pull requests that resolve them, ` +
+            "and builds features as stacks of pull requests. It follows its incidents through: it checks that a " +
+            "merged fix held and reopens the incident when the error returns, writes postmortems from the " +
+            "evidence, adds the logging, metrics or alerts an undecided incident lacked, triages a repository's " +
+            "open issues, watches GitHub, Sentry and Datadog deploys for error-rate regressions and proposes " +
+            "reverts, and sends a reliability digest of what changed.",
+        );
+      });
+    });
+
     return {
-      description:
-        "AgentJam's Software Factory Agent, which investigates bug reports against GitHub repositories, " +
-        "works the GitHub and Jira issues assigned to it, and fixes the errors Sentry and PagerDuty report and " +
-        "the alerts Datadog and Grafana raise, reading their telemetry and your Splunk, PostHog or " +
-        `Datadog logs, deduplicating them and having ${CODER_AGENT_NAME} open pull requests that resolve them, ` +
-        "and builds features as stacks of pull requests. It follows its incidents through: it checks that a " +
-        "merged fix held and reopens the incident when the error returns, writes postmortems from the " +
-        "evidence, adds the logging, metrics or alerts an undecided incident lacked, triages a repository's " +
-        "open issues, watches GitHub, Sentry and Datadog deploys for error-rate regressions and proposes " +
-        "reverts, and sends a reliability digest of what changed",
+      description: descriptionRenderer.render(),
       skills: this.skills,
     };
   }

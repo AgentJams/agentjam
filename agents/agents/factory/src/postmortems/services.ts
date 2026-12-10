@@ -151,23 +151,23 @@ class Services {
         { limits: LARGE_UPLOAD_LIMITS, signal: task.signal },
       );
 
-      return [
-        postmortemArtifact(
-          await task.step(
-            "Writing the postmortem from the evidence",
-            () =>
-              this.write(model, task, workspace, {
-                incident,
-                earlier,
-                evidence,
-                skills,
-                starter,
-                uploads,
-              }),
-            { done: "Wrote the postmortem from the evidence" },
-          ),
-        ),
-      ];
+      const postmortem = await task.step(
+        "Writing the postmortem from the evidence",
+        () =>
+          this.write(model, task, workspace, {
+            incident,
+            earlier,
+            evidence,
+            skills,
+            starter,
+            uploads,
+          }),
+        { done: "Wrote the postmortem from the evidence" },
+      );
+
+      await SandboxServices.deliverOutputs(workspace, task);
+
+      return [postmortemArtifact(postmortem)];
     } finally {
       await SandboxServices.release(workspace, task);
     }
@@ -479,6 +479,8 @@ class Services {
                 );
             },
           );
+
+          subsection.text(SandboxServices.outputsGuide());
         })
         .subsection("Guidelines", (subsection) => {
           subsection.orderedList(

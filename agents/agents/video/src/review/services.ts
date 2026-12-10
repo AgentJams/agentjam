@@ -53,7 +53,7 @@ class Services {
 
     const strips = await ReviewCommands.strips(
       workspace,
-      planStrips(rows, shots, video.durationSeconds),
+      planStrips(rows, shots, video.durationSeconds, video.clips),
       task.signal,
     );
 
@@ -138,6 +138,11 @@ class Services {
               "You are shown strips of the finished video: sheets of its frames in time order, each frame under " +
                 "the second of the video it was taken at. Before each strip are the directions to judge from it, " +
                 "each in the requester's own words. Judge only what the frames show and what was measured.",
+            )
+            .text(
+              "An edit may be delivered as clips cut from the video, each in its own shape, in place of the video. " +
+                "Then the strips are of the clips, each frame under the second of its clip, and a direction is met " +
+                "only when a clip shows it.",
             );
         })
         .subsection("Judging A Direction", (subsection) => {
@@ -287,9 +292,11 @@ class Services {
     const renderer = new MarkdownPromptRenderer();
     const { start, end } = strip.span;
 
+    const clipTitle = strip.clip === null ? "" : `Of Clip ${strip.clip} `;
+
     renderer.section("strip", (stripSection) => {
       stripSection.subsection(
-        `Frames From ${start.toFixed(1)}s To ${end.toFixed(1)}s`,
+        `Frames ${clipTitle}From ${start.toFixed(1)}s To ${end.toFixed(1)}s`,
         (subsection) => {
           if (image === undefined)
             subsection.text(
@@ -298,7 +305,7 @@ class Services {
 
           if (rows.length === 0) {
             subsection.text(
-              "No direction is judged from this strip alone. It shows the whole video, for the craft notes.",
+              `No direction is judged from this strip alone. It shows the whole ${strip.clip === null ? "video" : "clip"}, for the craft notes.`,
             );
 
             return;

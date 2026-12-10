@@ -34,7 +34,8 @@ export const editInputSchema = z.object({
     .max(MAX_EDIT_INPUT_SECONDS)
     .optional()
     .describe(
-      "The longest an edited video may run, in seconds, for videos only",
+      "The longest an edited video may run, in seconds, for videos only. When the edit is delivered as clips, " +
+        "each clip may run this long",
     ),
   canvas: canvasSchema
     .optional()

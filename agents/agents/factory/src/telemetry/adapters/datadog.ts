@@ -19,6 +19,7 @@ import type {
   MetricQuery,
   MetricSeries,
   ProviderFetch,
+  RuleInspection,
   TelemetryAdapter,
 } from "../types.js";
 import {
@@ -87,6 +88,12 @@ export class DatadogTelemetryAdapter implements TelemetryAdapter, DeploySource {
       labels: tagsToLabels(monitor.tags ?? []),
       query: monitor.query,
     };
+  }
+
+  public async inspectRule(monitorId: string): Promise<RuleInspection> {
+    const { query } = await this.getAlert(monitorId);
+
+    return { query, returnsData: undefined };
   }
 
   public async listAlerts(since: Date, scope?: string): Promise<Alert[]> {

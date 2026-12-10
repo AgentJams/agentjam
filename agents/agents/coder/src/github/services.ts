@@ -1,12 +1,4 @@
-import {
-  AgentNotFoundError,
-  MessageFailedError,
-  MessagesNotAcceptedError,
-  TimeoutError,
-  type IncomingTask,
-  type JsonObject,
-  type JsonTrigger,
-} from "@agentjam/sdk";
+import type { IncomingTask, JsonObject, JsonTrigger } from "@agentjam/sdk";
 import {
   githubTriggers,
   type GitHubPullRequestData,
@@ -16,7 +8,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { githubOAuth } from "../connections/constants.js";
 import { WatermarkCommands } from "../watermarks/commands.js";
 import {
-  ACCESS_REPLY_TIMEOUT_MS,
   CI_POLL_INTERVAL_MS,
   CI_START_GRACE_MS,
   GITHUB_ACCESS_TOKEN_URL,
@@ -24,7 +15,6 @@ import {
   GITHUB_APP_SLUG,
   GITHUB_AUTHORIZE_URL,
   GITHUB_USER_AGENT,
-  MAX_ACCESS_REQUESTS,
   PASSING_CONCLUSIONS,
   PULL_REQUEST_POLL_INTERVAL_MINUTES,
   PUSHING_PERMISSIONS,
@@ -33,6 +23,7 @@ import {
   REVIEW_STATE_QUERY,
 } from "./constants.js";
 import {
+  type AccessRequest,
   type AccessibleRepository,
   type ChangedLines,
   type CiFailure,
@@ -106,13 +97,13 @@ class Services {
    *
    * @param token The requester's GitHub App user access token.
    * @param repository The repository the app couldn't reach.
-   * @return The message to send to the requester.
+   * @return What the human must do, and the page where they do it.
    * @throws If no GitHub account exists with the repository owner's name.
    */
   public async describeAccessRequest(
     token: string,
     repository: RepositoryRef,
-  ): Promise<string> {
+  ): Promise<AccessRequest> {
     const octokit = this.octokit(token);
     const fullName = formatRepository(repository);
 
@@ -129,7 +120,10 @@ class Services {
     );
 
     if (installation) {
-      return `The ${GITHUB_APP_NAME} GitHub App is installed on ${repository.owner} but can't access ${fullName}. Add ${repository.name} under "Repository access" at ${installation.html_url}, save, then reply here.`;
+      return {
+        reason: `The ${GITHUB_APP_NAME} GitHub App is installed on ${repository.owner} but can't access ${fullName}. Add ${repository.name} under "Repository access" and save.`,
+        url: installation.html_url,
+      };
     }
 
     try {
@@ -137,12 +131,15 @@ class Services {
         username: repository.owner,
       });
 
-      const installUrl = `https://github.com/apps/${GITHUB_APP_SLUG}/installations/new?target_id=${owner.id}`;
-      const request = `To work on ${fullName}, install the ${GITHUB_APP_NAME} GitHub App on ${owner.login} and give it access to ${repository.name}: ${installUrl}. Reply here once it's installed.`;
+      const reason = `Install the ${GITHUB_APP_NAME} GitHub App on ${owner.login} and give it access to ${repository.name}.`;
 
-      return owner.type === "Organization"
-        ? `${request} If you aren't an owner of ${owner.login}, GitHub sends them an approval request, so reply once they approve it.`
-        : request;
+      return {
+        reason:
+          owner.type === "Organization"
+            ? `${reason} If you aren't an owner of ${owner.login}, GitHub asks one of them to approve it.`
+            : reason,
+        url: `https://github.com/apps/${GITHUB_APP_SLUG}/installations/new?target_id=${owner.id}`,
+      };
     } catch (error) {
       if (isInaccessible(error)) {
         throw new Error(`No GitHub account named ${repository.owner} exists.`, {
@@ -154,91 +151,65 @@ class Services {
     }
   }
 
-  /**
-   * Checks that the GitHub App can reach a repository on the requester's behalf with the permission
-   * a skill needs, asking their human to grant access mid-task and rechecking after each reply.
-   *
-   * Postcondition: the requester has been asked for access at most `MAX_ACCESS_REQUESTS` times.
-   *
-   * @param task The task that needs the repository.
-   * @param token The requester's GitHub App user access token.
-   * @param repository The repository to check.
-   * @param permission Whether the task only reads the repository or also pushes to it.
-   * @return The repository, once the app can reach it with `permission`.
-   * @throws If the task pushes and the requester can only read the repository, they never reply,
-   * or they still haven't granted access after the last request.
-   */
   public async waitForAccess(
     task: IncomingTask,
     token: string,
     repository: RepositoryRef,
     permission: RepositoryPermission,
   ): Promise<AccessibleRepository> {
+    const access = await this.checkAccess(token, repository);
+
+    const reached =
+      access.status === "hidden"
+        ? await this.requireRepositoryAccess(task, token, repository)
+        : access;
+
+    return this.admitAccess(reached, formatRepository(repository), permission);
+  }
+
+  private async requireRepositoryAccess(
+    task: IncomingTask,
+    token: string,
+    repository: RepositoryRef,
+  ) {
     const fullName = formatRepository(repository);
+    const request = await this.describeAccessRequest(token, repository);
 
-    for (let requests = 0; ; requests++) {
-      const access = await this.checkAccess(token, repository);
+    const isVisible = async () =>
+      (await this.checkAccess(token, repository)).status !== "hidden";
 
-      if (
-        access.status === "granted" ||
-        (access.status === "readOnly" && permission === "read")
-      ) {
+    await task.step(
+      `Waiting for access to ${fullName}`,
+      () => task.requireAccess(githubOAuth, { ...request, verify: isVisible }),
+      { done: `Got access to ${fullName}` },
+    );
+
+    return this.checkAccess(token, repository);
+  }
+
+  private admitAccess(
+    access: RepositoryAccess,
+    fullName: string,
+    permission: RepositoryPermission,
+  ) {
+    switch (access.status) {
+      case "granted":
         return access.repository;
-      }
 
-      if (access.status === "readOnly") {
+      case "readOnly":
+        if (permission === "read") return access.repository;
+
         throw new Error(
           `Your GitHub account can read ${fullName} but can't push to it, so no pull request can be opened there.`,
         );
+
+      case "hidden":
+        throw new Error(`Still can't access ${fullName}.`);
+
+      default: {
+        const unhandled: never = access;
+        throw new Error(`Unhandled access: ${JSON.stringify(unhandled)}`);
       }
-
-      const request = await this.describeAccessRequest(token, repository);
-
-      if (requests === MAX_ACCESS_REQUESTS) {
-        throw new Error(`Still can't access ${fullName}. ${request}`);
-      }
-
-      await task.step(
-        `Waiting for access to ${fullName}`,
-        async () => {
-          try {
-            await task.send(request, {
-              timeoutMs: ACCESS_REPLY_TIMEOUT_MS,
-              signal: task.signal,
-            });
-          } catch (error) {
-            if (error instanceof TimeoutError) {
-              throw new Error(`No reply arrived in time. ${request}`, {
-                cause: error,
-              });
-            }
-
-            if (error instanceof MessagesNotAcceptedError) {
-              throw new Error(
-                `Couldn't wait for access, since ${error.agent} takes no messages. ${request}`,
-                { cause: error },
-              );
-            }
-
-            if (error instanceof AgentNotFoundError) {
-              throw new Error(
-                `Couldn't wait for access, since ${error.agent} is no longer connected. ${request}`,
-                { cause: error },
-              );
-            }
-
-            if (error instanceof MessageFailedError) {
-              throw new Error(
-                `Couldn't wait for access, since ${error.agent} failed to answer (${error.message}). ${request}`,
-                { cause: error },
-              );
-            }
-
-            throw error;
-          }
-        },
-        { done: `Heard back about access to ${fullName}` },
-      );
     }
   }
 

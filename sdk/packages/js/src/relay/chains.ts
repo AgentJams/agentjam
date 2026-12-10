@@ -19,6 +19,8 @@ type TrackedAction = ProposalAction & { status: "pending" | "completed" };
 
 type ReadyEnvelope = Extract<Envelope, { type: "connection.ready" }>;
 
+type RecheckEnvelope = Extract<Envelope, { type: "connection.recheck" }>;
+
 // Invariant: a link serves its parent's principal, its parent was recorded before it, `actions` holds every action
 // the task waits on, its own and those copied from below, and `copies` the actions of the open tasks below it.
 type Link = ActionOrigin & {
@@ -49,6 +51,14 @@ const isFrom = (action: ProposalAction, origin: ActionOrigin | undefined) =>
 
 const isDone = ({ actions }: Link) =>
   actions.every(({ status }) => status === "completed");
+
+const listAwaited = ({ actions }: Link) =>
+  actions
+    .filter(
+      ({ kind, status, origin }) =>
+        kind === "oauth" && status === "pending" && !origin,
+    )
+    .map(({ provider }) => provider);
 
 /**
  * The chains of tasks delegated through a `MemoryRelay`: the human each task serves, and the actions of each
@@ -162,14 +172,37 @@ export class ChainBook {
     const link = this.links.get(keyOf(requester, id));
     if (link?.executor !== executor) return undefined;
 
-    const awaiting = link.actions
-      .filter(
-        ({ kind, status, origin }) =>
-          kind === "oauth" && status === "pending" && !origin,
-      )
-      .map(({ provider }) => provider);
+    return { principal: link.principal, awaiting: listAwaited(link) };
+  }
 
-    return { principal: link.principal, awaiting };
+  /** Asks the executor of a task whose action for a provider completed to recheck its human's other open work still awaiting that provider. */
+  public recheck({
+    from,
+    to,
+    proposalId,
+    provider,
+  }: Draft<"connection.ready">): RecheckEnvelope[] {
+    const ready = this.links.get(keyOf(to, proposalId));
+    if (!ready) return [];
+
+    const isSibling = (link: Link) =>
+      link !== ready &&
+      link.open &&
+      link.executor === from &&
+      link.principal === ready.principal &&
+      listAwaited(link).includes(provider);
+
+    return [...this.links.values()]
+      .filter(isSibling)
+      .map(({ requester, taskId, principal }) => ({
+        type: "connection.recheck",
+        id: crypto.randomUUID(),
+        from: requester,
+        to: from,
+        proposalId: taskId,
+        principal,
+        provider,
+      }));
   }
 
   public end(requester: string, id: string) {

@@ -92,7 +92,7 @@ const matcherPattern =
   /([A-Za-z_]\w*)\s*(=~|!~|!=|=)\s*(?:"((?:[^"\\]|\\.)*)"|([^,"]*))/g;
 
 /**
- * Connects a skill to a Grafana instance with a service account token, which the human enters in the network's form
+ * Connects a skill to a Grafana instance with a service account token, which the human enters in the platform's form
  * and tasks reach through `connectionFetch()`.
  *
  * @param options The requests the skill may send, and descriptions replacing the defaults of `baseUrl` and `token`.

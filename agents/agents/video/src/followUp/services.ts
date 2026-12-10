@@ -52,7 +52,7 @@ class Services {
    * `EDIT_PROJECT_FILE` that edit delivered, on the video or canvas it was made on, reading only the
    * files attached to the follow-up, since the earlier ones are already in the project. A project
    * from the recap names the task that delivered it, whose sandbox the edit can take over. The
-   * network leaves earlier artifacts out of a recap past its attachment limit, so a follow-up whose
+   * platform leaves earlier artifacts out of a recap past its attachment limit, so a follow-up whose
    * earlier project is missing says so and starts the edit over from the earlier task's files.
    *
    * @param task The edit task, whose `previous` recaps the task it follows up on, if any.

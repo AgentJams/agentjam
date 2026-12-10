@@ -75,6 +75,7 @@ import {
   ISOLATED_GIT,
   KEPT_DIRECTORY,
   MERGE_HISTORY_DEPTH,
+  OUTPUTS_DIRECTORY,
   PI_CGROUP_SETUP,
   PI_MEMORY_KILL_COUNT,
   PROVIDER_CREDENTIALS,
@@ -130,6 +131,7 @@ export const SandboxServices = new Workbench({
     project: REPO_DIRECTORY,
     skills: SKILLS_DIRECTORY,
     uploads: ATTACHMENTS_DIRECTORY,
+    outputs: OUTPUTS_DIRECTORY,
   },
   envs: SANDBOX_ENVS,
   timeoutMs: SANDBOX_TIMEOUT_MS,
@@ -866,7 +868,7 @@ export class CodingSandbox {
     await this.git("clean -fdq");
 
     await this.run(
-      `rm -rf ${[TRANSFER_DIRECTORY, TASK_DIRECTORY, KEPT_DIRECTORY, ...OUTPUT_FILE_PATHS].join(" ")}`,
+      `rm -rf ${[TRANSFER_DIRECTORY, TASK_DIRECTORY, KEPT_DIRECTORY, OUTPUTS_DIRECTORY, ...OUTPUT_FILE_PATHS].join(" ")}`,
     );
 
     await this.run(
@@ -938,6 +940,10 @@ export class CodingSandbox {
     );
 
     this.workspace.keepable = false;
+  }
+
+  public deliverOutputs(task: IncomingTask) {
+    return SandboxServices.deliverOutputs(this.workspace, task);
   }
 
   public async close(task: BilledTask) {
@@ -1084,6 +1090,7 @@ export class CodingSandbox {
       keepsLedger,
       maxPullRequests,
       authenticatedHosts: secrets.map(({ host, header }) => ({ host, header })),
+      deliversOutputs: job === this.options.job,
     });
   }
 

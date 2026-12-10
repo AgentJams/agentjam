@@ -16,7 +16,6 @@ import {
 import { UploadServices } from "../src/uploads/services.js";
 import type { UploadTarget } from "../src/uploads/types.js";
 import {
-  keptSandboxText,
   uploadLimitsText,
   uploadName,
   uploadNames,
@@ -400,17 +399,6 @@ describe("describing attached files to a requester", () => {
 
     expect(uploadLimitsText(LARGE_UPLOAD_LIMITS)).toBe(
       "up to 25 files, at most 100 MB each and 500 MB together",
-    );
-  });
-
-  it("says how long a one-off task's sandbox is kept, and which follow-up goes on in it", () => {
-    expect(keptSandboxText()).toBe(
-      "A one-off task's sandbox is kept for 7 days after it ends, however it ended, and the first " +
-        "follow-up of it goes on there, with everything the task left.",
-    );
-
-    expect(keptSandboxText(" on the same repository")).toContain(
-      "the first follow-up of it on the same repository goes on there",
     );
   });
 });

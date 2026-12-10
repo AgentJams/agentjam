@@ -196,7 +196,7 @@ class TriggerSchedule(WireModel):
 
 
 class ConnectionFetch(Protocol):
-    """Sends a request to a secret connection's provider through the network, which adds the credential."""
+    """Sends a request to a secret connection's provider through the platform, which adds the credential."""
 
     async def __call__(
         self,
@@ -268,7 +268,7 @@ class TriggerContext(Protocol):
         ...
 
     def connection_fetch(self, connection: "SecretConnection") -> ConnectionFetch:
-        """Returns a fetch that reaches the provider of the schedule's secret `connection` through the network.
+        """Returns a fetch that reaches the provider of the schedule's secret `connection` through the platform.
 
         Args:
             connection: A secret connection of the schedule's skill.
@@ -383,7 +383,7 @@ class CustomConnectionSpec(WireModel):
 
 @dataclass(frozen=True, kw_only=True)
 class SecretConnection:
-    """A provider credential the network holds for a skill. Build one with `secret_connection()` or a preset."""
+    """A provider credential the platform holds for a skill. Build one with `secret_connection()` or a preset."""
 
     provider: str
     """The provider the credential is for, such as `datadog`, `grafana`, `splunk`, `posthog`, or a custom one."""

@@ -19,6 +19,7 @@ export interface GateOptions {
   maxCents: number;
   changesDirectory?: string;
   manifest?: ManifestRules;
+  descriptions?: string[];
 }
 
 /** What a pull request manifest is held to, when the task may open more than one pull request. */
@@ -75,7 +76,14 @@ export interface CommandResult {
   killed: boolean;
 }
 
-export type GateCheck = () => Promise<string | undefined>;
+/**
+ * One of the gate's checks: what it finds wrong, and, for a check that refuses at most once a
+ * task and outside the refusals a finish may have, the task directory's file recording it did.
+ */
+export interface GateCheck {
+  find: () => Promise<string | undefined>;
+  onceMarker?: string;
+}
 
 /** A `dev` command the gate runs on a change, how long it may take, and what to tell pi when it fails. */
 export interface DevCheck {

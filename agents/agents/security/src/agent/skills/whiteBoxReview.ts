@@ -2,7 +2,6 @@ import { MarkdownPromptRenderer } from "@4arch/strompt";
 import {
   CHAIN_FILES_NOTE,
   DEFAULT_UPLOAD_LIMITS,
-  keptSandboxText,
   uploadLimitsText,
   UploadServices,
 } from "@agentjam/lib-harness";
@@ -61,8 +60,7 @@ const description = () => {
       .subsection("Attached files", (subsection) => {
         subsection.text(
           "Attached files, such as a threat model or notes on the code, are copied into the review's sandbox to " +
-            `read beside the code, ${uploadLimitsText(DEFAULT_UPLOAD_LIMITS)}. ${CHAIN_FILES_NOTE} ` +
-            keptSandboxText(" that reviews the same branch at the same commit"),
+            `read beside the code, ${uploadLimitsText(DEFAULT_UPLOAD_LIMITS)}. ${CHAIN_FILES_NOTE}`,
         );
       })
       .subsection("Pull Requests", (subsection) => {

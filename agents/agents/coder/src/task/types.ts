@@ -137,6 +137,12 @@ export interface Recordings {
   otherFiles: number;
 }
 
+/** The screenshots and recordings delivered with a task, and the ones left behind. */
+export interface Media {
+  shots: Screenshots;
+  recordings: Recordings;
+}
+
 export interface CiLogEntry {
   workflow: string;
   job: string;

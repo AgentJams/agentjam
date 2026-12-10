@@ -68,6 +68,7 @@ def parse():
         (["--overlay"], {"action": "store_true", "help": "a transparent layer over whatever is under it, instead of replacing the span"}),
         (["--force"], {"action": "store_true", "help": "replace a shot that exists"}),
         (["--keep-page"], {"action": "store_true", "help": "move a shot that exists onto the span, keeping its page"}),
+        (["--clip"], {"help": "a clip in clips.json the shot belongs to alone: an overlay at the clip's size, inside its span"}),
     )
     command(commands, "matte", "Cut the speaker out of a shot's frames: cutout.webm to layer over graphics, and matte.mp4.", shot_id)
     command(
@@ -114,7 +115,7 @@ def parse():
         (["--draft"], {"action": "store_true", "help": "faster and rougher, for judging motion"}),
     )
     command(
-        commands, "assemble", "Join the base and the shots' renders into out/final.mp4.",
+        commands, "assemble", "Join the base and the shots' renders into out/final.mp4, and cut the clips clips.json lists into out/clips/.",
         (["--draft"], {"action": "store_true", "help": "accept draft renders and write out/draft.mp4"}),
         (["--skip-unrendered"], {"action": "store_true", "help": "leave out shots with no current render instead of refusing"}),
     )
@@ -130,7 +131,10 @@ def parse():
         (["--words"], {"type": int, "default": 8}),
         (["--seconds"], {"type": float, "default": 3.5}),
     )
-    command(commands, "gate", "Measure the finished video: length, blank or frozen stretches, loudness.", (["video"], {"nargs": "?", "type": Path}))
+    command(
+        commands, "gate", "Measure the finished video and its clips: length, blank or frozen stretches, loudness.",
+        (["video"], {"nargs": "?", "type": Path}),
+    )
     command(commands, "status", "Show the base, the shots and how far each has got.")
     command(commands, "fonts", "List the font families a shot can set type in.")
     command(
@@ -177,7 +181,9 @@ def dispatch():
         case "words":
             footage.print_words(arguments.start, arguments.end, arguments.find)
         case "new":
-            shot.new(arguments.id, arguments.start, arguments.end, arguments.starter, arguments.overlay, arguments.force, arguments.keep_page)
+            shot.new(
+                arguments.id, arguments.start, arguments.end, arguments.starter, arguments.overlay, arguments.force, arguments.keep_page, arguments.clip
+            )
         case "matte":
             matte.cutout(arguments.id)
         case "plate":

@@ -3,6 +3,10 @@ import { artifact, type IncomingTask, type RemoteFile } from "@agentjam/sdk";
 import type { Sandbox, SandboxNetworkOpts } from "e2b";
 import { posix } from "node:path";
 import type { BilledTask } from "../clock/types.js";
+import { DEFAULT_OUTPUT_LIMITS } from "../outputs/constants.js";
+import { OutputServices } from "../outputs/services.js";
+import type { OutputOptions, Outputs, OutputTask } from "../outputs/types.js";
+import { outputsGuide } from "../outputs/utils.js";
 import type { Skill } from "../skill/types.js";
 import { skillFiles } from "../skill/utils.js";
 import { TemplateServices } from "../template/services.js";
@@ -105,6 +109,7 @@ export class Workbench {
 
     try {
       await WorkspaceCommands.makeDir(sandbox, this.layout.project);
+      await WorkspaceCommands.makeDir(sandbox, this.layout.outputs);
 
       if (keepable) await this.own(sandbox, taskId);
     } catch (error) {
@@ -315,6 +320,8 @@ export class Workbench {
       if (usable && (await this.claim(sandbox, previousId))) {
         await this.own(sandbox, taskId);
         await WorkspaceCommands.setTimeout(sandbox, timeoutMs);
+        // INVARIANT: a follow-up delivers only the outputs it writes, never those the earlier task delivered.
+        await WorkspaceCommands.emptyDir(sandbox, this.layout.outputs);
 
         return {
           sandbox,
@@ -531,6 +538,32 @@ export class Workbench {
     return size;
   }
 
+  public async deliverOutputs(
+    { sandbox }: Workspace,
+    task: OutputTask,
+    options: OutputOptions = {},
+  ): Promise<Outputs> {
+    const { outputs } = this.layout;
+    const listed = await WorkspaceCommands.listFiles(sandbox, outputs);
+
+    return OutputServices.deliver(
+      listed.map(({ path, bytes }) => ({
+        name: posix.relative(outputs, path),
+        bytes,
+      })),
+      {
+        read: (name) =>
+          WorkspaceCommands.readStream(sandbox, posix.join(outputs, name)),
+      },
+      task,
+      this.cappedOutputs(options),
+    );
+  }
+
+  public outputsGuide(options: OutputOptions = {}) {
+    return outputsGuide(this.layout.outputs, this.cappedOutputs(options));
+  }
+
   private bill(workspace: Workspace, task: BilledTask) {
     const { cpuCount, memoryMB } = this.settings.template;
 
@@ -541,6 +574,14 @@ export class Workbench {
         memoryMB / 1024,
       ),
     );
+  }
+
+  private cappedOutputs(options: OutputOptions): OutputOptions {
+    const { limits = DEFAULT_OUTPUT_LIMITS } = options;
+    const { maxDeliveryBytes } = this.settings;
+    const fileBytes = Math.min(limits.fileBytes, maxDeliveryBytes);
+
+    return { ...options, limits: { ...limits, fileBytes } };
   }
 
   private keepableMetadata() {

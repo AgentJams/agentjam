@@ -17,7 +17,7 @@ import {
   implementChangeInputSchema,
   implementChange as implementChangeSkill,
 } from "../src/agent/skills/implementChange.js";
-import { pullRequestBody } from "../src/agent/utils.js";
+import { mediaLine, pullRequestBody } from "../src/agent/utils.js";
 import { ConversationCommands } from "../src/conversations/commands.js";
 import { GitHubServices } from "../src/github/services.js";
 import {
@@ -38,9 +38,12 @@ import {
   MAX_SCREENSHOT_BYTES,
   PNG_SIGNATURE,
   PROVE_FILE_PATH,
+  RECORDINGS_DIRECTORY,
   REQUEST_FILE_PATH,
   SCAN_FILE_PATH,
+  WEBM_SIGNATURE,
 } from "../src/task/constants.js";
+import type { Media } from "../src/task/types.js";
 import { fakeSandbox, REPOSITORY, textArtifact, USER } from "./fakes.js";
 
 vi.mock("../src/connections/constants.js", () => ({
@@ -322,7 +325,30 @@ describe("Implement Change", () => {
     );
 
     expect(section).not.toContain("found nothing");
-    expect(section).not.toContain("`dev prove` wasn't run");
+    expect(section).not.toContain("No test was shown");
+  });
+
+  it("tells the requester what no record covers without naming the sandbox's tools", async () => {
+    vi.mocked(CodingSandbox.boot).mockResolvedValue(
+      fakeSandbox(
+        { [PULL_REQUEST_FILE_PATH]: { title: "Trim coupon codes" } },
+        { commitCount: 1, summary: "Trimmed coupon codes." },
+      ) as unknown as CodingSandbox,
+    );
+
+    const report = textArtifact(
+      await implementChange({ repository: "acme/widgets" }),
+      "pull-request.md",
+    );
+
+    const section = report.slice(report.indexOf("## Verification"));
+
+    expect(section).toContain(
+      "**Not verified**\n\n- The repository's checks weren't run on the change.\n" +
+        "- No test was shown to fail without the change.\n",
+    );
+
+    expect(section).not.toContain("dev ");
   });
 
   it("says a clean, proved change is verified, and lists nothing as a problem", async () => {
@@ -410,6 +436,58 @@ describe("Implement Change", () => {
     expect(
       new Uint8Array(await new Response(images[0]!.stream()).arrayBuffer()),
     ).toEqual(png);
+  });
+
+  it("delivers the recording and outputs the change left before opening a pull request that mentions the recording", async () => {
+    const webm = new Uint8Array([...WEBM_SIGNATURE, 9, 9]);
+
+    const sandbox = fakeSandbox(
+      {
+        [PULL_REQUEST_FILE_PATH]: { title: "Trim coupon codes" },
+        [PULL_REQUEST_BODY_FILE_PATH]: "Trims coupon codes.",
+      },
+      { commitCount: 1 },
+    );
+
+    sandbox.listFiles.mockImplementation(async (directory) =>
+      directory === RECORDINGS_DIRECTORY
+        ? [{ name: "checkout-demo.webm", bytes: webm.length }]
+        : [],
+    );
+
+    sandbox.readStream.mockImplementation(() =>
+      (async function* () {
+        yield webm;
+      })(),
+    );
+
+    vi.mocked(CodingSandbox.boot).mockResolvedValue(
+      sandbox as unknown as CodingSandbox,
+    );
+
+    const artifacts = await implementChange({ repository: "acme/widgets" });
+    const [opened] = vi.mocked(GitHubServices.createPullRequest).mock.calls;
+
+    expect(sandbox.deliverOutputs).toHaveBeenCalledOnce();
+
+    expect(sandbox.deliverOutputs.mock.invocationCallOrder[0]!).toBeLessThan(
+      vi.mocked(GitHubServices.createPullRequest).mock.invocationCallOrder[0]!,
+    );
+
+    expect(opened![2].body).toBe(
+      "Trims coupon codes.\n\n" +
+        "A recording of this change was delivered with the AgentJam task that opened this pull request.",
+    );
+
+    expect(
+      artifacts
+        .filter((artifact) => artifact.type === "file")
+        .map(({ name, key }) => [name, key]),
+    ).toEqual([["checkout-demo.webm", "recording-checkout-demo"]]);
+
+    expect(textArtifact(artifacts, "pull-request.md")).toContain(
+      "## Recordings\n\n**Delivered with this report**\n\n- `checkout-demo.webm`",
+    );
   });
 
   it("says nothing about screenshots when the change left none", async () => {
@@ -1068,13 +1146,37 @@ describe("Implement Change's task directory", () => {
   });
 });
 
+const mediaOf = (shots: number, recordings: number): Media => ({
+  shots: {
+    taken: Array.from({ length: shots }, (_, index) => ({
+      name: `page-${index}.png`,
+      bytes: new Uint8Array(),
+    })),
+    skipped: [],
+    otherFiles: 0,
+  },
+  recordings: {
+    taken: Array.from({ length: recordings }, (_, index) => ({
+      name: `page-${index}.webm`,
+      stream: (async function* () {})(),
+    })),
+    skipped: [],
+    otherFiles: 0,
+  },
+});
+
 describe("pullRequestBody", () => {
   it("mentions an issue outside GitHub by its link", () => {
     expect(
-      pullRequestBody("Fixes the crash.", undefined, {
-        url: "https://acme.atlassian.net/browse/SHOP-12",
-        closes: false,
-      }),
+      pullRequestBody(
+        "Fixes the crash.",
+        undefined,
+        {
+          url: "https://acme.atlassian.net/browse/SHOP-12",
+          closes: false,
+        },
+        mediaOf(0, 0),
+      ),
     ).toBe(
       "Fixes the crash.\n\nRelated to https://acme.atlassian.net/browse/SHOP-12",
     );
@@ -1088,9 +1190,46 @@ describe("pullRequestBody", () => {
       baseBranch: "main",
     };
 
-    expect(pullRequestBody("Adds tests.", stackedOn, undefined)).toBe(
-      "Stacked on #7.\n\nAdds tests.",
+    expect(
+      pullRequestBody("Adds tests.", stackedOn, undefined, mediaOf(0, 0)),
+    ).toBe("Stacked on #7.\n\nAdds tests.");
+  });
+
+  it("says what was delivered with the task that opened it, before the issue it closes", () => {
+    expect(
+      pullRequestBody(
+        "Fixes the crash.",
+        undefined,
+        { url: "https://github.com/acme/widgets/issues/3", closes: true },
+        mediaOf(2, 1),
+      ),
+    ).toBe(
+      "Fixes the crash.\n\n" +
+        "Screenshots and a recording of this change were delivered with the AgentJam task that opened this pull request.\n\n" +
+        "Closes acme/widgets#3",
     );
+  });
+});
+
+describe("mediaLine", () => {
+  it.each([
+    [1, 0, "A screenshot of this change was delivered"],
+    [3, 0, "Screenshots of this change were delivered"],
+    [0, 1, "A recording of this change was delivered"],
+    [0, 2, "Recordings of this change were delivered"],
+    [1, 1, "A screenshot and a recording of this change were delivered"],
+    [2, 2, "Screenshots and recordings of this change were delivered"],
+  ])(
+    "names %i screenshots and %i recordings as they were delivered",
+    (shots, recordings, opening) => {
+      expect(mediaLine(mediaOf(shots, recordings))).toBe(
+        `${opening} with the AgentJam task that opened this pull request.`,
+      );
+    },
+  );
+
+  it("is left out when nothing was delivered", () => {
+    expect(mediaLine(mediaOf(0, 0))).toBeUndefined();
   });
 });
 

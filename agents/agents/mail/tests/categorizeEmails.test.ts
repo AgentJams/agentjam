@@ -162,12 +162,34 @@ const startWatcher = async () => {
   );
 };
 
-const emailArtifact = ([artifact]: Artifact[]) => {
-  if (artifact?.type !== "text") {
-    throw new Error("Expected a text artifact");
-  }
+const emailFile = (artifacts: Artifact[]) => {
+  const file = artifacts.find(
+    (artifact) => artifact.type === "file" && artifact.name === "email.json",
+  );
 
-  return artifact;
+  if (file?.type !== "file") throw new Error("Expected an email.json file");
+
+  return file;
+};
+
+const resultTexts = (artifacts: Artifact[]) =>
+  artifacts.flatMap((artifact) =>
+    artifact.type === "text" ? [artifact.text] : [],
+  );
+
+const runOnBugReport = async () => {
+  const schedule = await scheduleCategorizing();
+  const nextRun = schedule.runs()[Symbol.asyncIterator]().next();
+
+  await startWatcher();
+  await gmailServer.deliver(BUG_REPORT);
+
+  const { value: run } = await nextRun;
+  const artifacts = await run.result();
+
+  await schedule.end();
+
+  return { run, artifacts };
 };
 
 useMemoryMongo(database);
@@ -211,26 +233,20 @@ afterEach(async () => {
 });
 
 describe("Categorize Emails", () => {
-  it("labels each new email with its matching categories and delivers it as email.json", async () => {
+  it("labels each new email with its matching categories and delivers it as the file email.json", async () => {
     mocks.probabilities = [0.9, 0.1];
 
-    const schedule = await scheduleCategorizing();
-    const nextRun = schedule.runs()[Symbol.asyncIterator]().next();
-
-    await startWatcher();
-    await gmailServer.deliver(BUG_REPORT);
-
-    const { value: run } = await nextRun;
+    const { run, artifacts } = await runOnBugReport();
 
     expect(run.event).toMatchObject({
       id: BUG_REPORT.messageId,
       summary: `Email from ${BUG_REPORT.from}: ${BUG_REPORT.subject}`,
     });
 
-    const artifact = emailArtifact(await run.result());
-    const email = JSON.parse(artifact.text);
+    const file = emailFile(artifacts);
+    const email = JSON.parse(await file.text());
 
-    expect(artifact).toMatchObject({
+    expect(file).toMatchObject({
       name: "email.json",
       mimeType: "application/json",
       key: "email",
@@ -262,8 +278,45 @@ describe("Categorize Emails", () => {
     );
 
     expect(await run.getOutput()).toEqual(email);
+  });
 
-    await schedule.end();
+  it("results in a sentence naming the label it added, rather than the email's JSON", async () => {
+    mocks.probabilities = [0.9, 0.1];
+
+    const { artifacts } = await runOnBugReport();
+
+    expect(resultTexts(artifacts)).toEqual([
+      'Added the label "Bugs" to the email.',
+    ]);
+  });
+
+  it("names every label it added to an email matching several categories", async () => {
+    mocks.probabilities = [0.9, 0.9];
+
+    const { artifacts } = await runOnBugReport();
+
+    expect(resultTexts(artifacts)).toEqual([
+      'Added the labels "Bugs" and "Invoices" to the email.',
+    ]);
+  });
+
+  it("says it added no labels to an email matching no category", async () => {
+    const { artifacts } = await runOnBugReport();
+
+    expect(resultTexts(artifacts)).toEqual([
+      "Added no labels, since the email matched none of the categories.",
+    ]);
+  });
+
+  it("says it added no labels to an email that left the mailbox, naming the ones it matched", async () => {
+    mocks.probabilities = [0.9, 0.1];
+    mocks.labelMessage.mockResolvedValueOnce(false);
+
+    const { artifacts } = await runOnBugReport();
+
+    expect(resultTexts(artifacts)).toEqual([
+      'Added no labels, since the email left the mailbox before it could be labeled "Bugs".',
+    ]);
   });
 
   it("shows categorizing and labeling while they run, then settles each to what it did", async () => {
@@ -321,37 +374,21 @@ describe("Categorize Emails", () => {
   it("outputs every matching label, so a follow-up can match an email with several", async () => {
     mocks.probabilities = [0.9, 0.9];
 
-    const schedule = await scheduleCategorizing();
-    const nextRun = schedule.runs()[Symbol.asyncIterator]().next();
-
-    await startWatcher();
-    await gmailServer.deliver(BUG_REPORT);
-
-    const { value: run } = await nextRun;
+    const { run, artifacts } = await runOnBugReport();
 
     expect(await run.getOutput()).toMatchObject({
       labels: ["Bugs", "Invoices"],
     });
 
-    expect(emailArtifact(await run.result()).name).toBe("email.json");
-
-    await schedule.end();
+    expect(emailFile(artifacts).name).toBe("email.json");
   });
 
   it("delivers emails matching no category without labeling them", async () => {
-    const schedule = await scheduleCategorizing();
-    const nextRun = schedule.runs()[Symbol.asyncIterator]().next();
-
-    await startWatcher();
-    await gmailServer.deliver(BUG_REPORT);
-
-    const { value: run } = await nextRun;
-    const email = JSON.parse(emailArtifact(await run.result()).text);
+    const { artifacts } = await runOnBugReport();
+    const email = JSON.parse(await emailFile(artifacts).text());
 
     expect(email.labels).toEqual([]);
     expect(mocks.labelMessage).not.toHaveBeenCalled();
-
-    await schedule.end();
   });
 
   it("stops watching the mailbox once the schedule ends", async () => {

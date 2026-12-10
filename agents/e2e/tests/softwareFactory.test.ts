@@ -1,7 +1,6 @@
 import { DEFAULT_MODEL, type SupportedModel } from "@agentjam/lib-models";
 import { stubSandbox } from "@agentjam/lib-testing";
 import {
-  attachment,
   create,
   type Agent,
   type Artifact,
@@ -299,7 +298,11 @@ const investigateByFactory = async (
   run: OutgoingTask,
   input: JsonObject = {},
 ) => {
-  const email = artifactText(await run.result(), "email.json");
+  const email = (await run.result()).find(
+    (artifact) => artifact.type === "file" && artifact.name === "email.json",
+  );
+
+  if (email?.type !== "file") throw new Error("Expected an email.json file");
 
   const investigation = await human.propose(
     FACTORY,
@@ -307,9 +310,7 @@ const investigateByFactory = async (
     {
       skill: INVESTIGATE_BUG_REPORT_SKILL_NAME,
       input: { repository: REPOSITORY, ...input },
-      attachments: [
-        attachment(email, { name: "email.json", mimeType: "application/json" }),
-      ],
+      attachments: [email],
     },
   );
 

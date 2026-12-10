@@ -65,6 +65,8 @@ The sandbox's project directory, `/home/user/sales/project`, holds everything th
 
 The requester's other attached files, from the task and every earlier task it follows up on, are copied read-only into `/home/user/sales/uploads/`, beside the project, with the harness's `SandboxServices.upload` (`DEFAULT_UPLOAD_LIMITS`), and the prompt lists them under "Attached Files". `researchWithAgent` passes them on to the research agent.
 
+What the model writes to `/home/user/sales/outputs/`, beside the project, such as a market map it drew up, is delivered to the requester as it is once the list is handed in, before `prospect.json`, with the harness's `SandboxServices.deliverOutputs`.
+
 The model's tools are the harness `Toolbox` (`bash`, `write`, `edit`, `view`, `readSkill`) and four of the agent's own:
 
 - `searchPeople` and `searchWeb` run on the host. `LeadServices.search` calls Exa with the host's key and writes the result into the sandbox, so the key never enters it. The tool's result names the file and shows `SAMPLE_LEADS` people, and the rest stay in the file.

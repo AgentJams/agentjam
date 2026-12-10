@@ -13,6 +13,7 @@ import { FollowUpServices } from "../src/followUps/services.js";
 import { MAX_ARCHIVE_BYTES } from "../src/github/constants.js";
 import { GuideServices } from "../src/guides/services.js";
 import {
+  OUTPUTS_DIR,
   PROJECT_DIR,
   REDACTED,
   SCANNED_SECRETS_FILE,
@@ -248,6 +249,32 @@ describe("White-Box Review", () => {
     ]);
 
     expect(Workbench.prototype.close).toHaveBeenCalledOnce();
+  });
+
+  it("delivers the text files the director put in its outputs after the review, without the secrets the scan found", async () => {
+    const secret = "sk_live_0123456789";
+    const sandbox = stubReview({ secrets: [secret] });
+    const { task, delivered } = fakeTask("Review my shop's code");
+
+    stubGitHub({
+      "/repos/acme/shop": owned(true),
+      "/repos/acme/shop/tarball/main": ARCHIVE,
+    });
+
+    sandbox.files.set(`${OUTPUTS_DIR}/call-graph.md`, `Uses ${secret}.`);
+
+    await WhiteBoxServices.review(models.model, task, TOKEN, {
+      repository: REPOSITORY,
+    });
+
+    expect(delivered.map(({ name }) => name)).toEqual([
+      "code-review.md",
+      "code-findings.json",
+      "static.json",
+      "call-graph.md",
+    ]);
+
+    expect(delivered.at(-1)!.text).not.toContain(secret);
   });
 
   it("takes over the earlier review's sandbox of the same archive without unpacking it again, and copies the requester's files beside it", async () => {

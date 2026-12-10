@@ -22,6 +22,7 @@ import {
   type ShotOutcome,
 } from "../shot/types.js";
 import {
+  CLIP_NAME,
   MAX_ASK_FILES,
   MAX_QUESTION_CHARS,
   MAX_SPOKEN_LINE_CHARS,
@@ -51,8 +52,7 @@ export const baseSchema = z.object({
 
 export type Base = z.infer<typeof baseSchema>;
 
-/** What `vid gate` measured of the assembled video, from `project/out/gate.json`. */
-export const gateSchema = z.object({
+const measuredSchema = z.object({
   durationSeconds: z.number(),
   longestStillSeconds: z.number(),
   blankRuns: z.array(z.tuple([z.number(), z.number()])),
@@ -60,10 +60,29 @@ export const gateSchema = z.object({
     integratedLufs: z.number().nullable(),
     truePeakDb: z.number().nullable(),
   }),
+});
+
+/** What `vid gate` measured of the assembled video and its clips, from `project/out/gate.json`. */
+export const gateSchema = measuredSchema.extend({
+  clips: z.array(measuredSchema.extend({ name: z.string() })).default([]),
   problems: z.array(z.string()),
 });
 
 export type Gate = z.infer<typeof gateSchema>;
+
+/** A clip `vid assemble` cut from the finished video, in seconds of the base, at the size it was cut. */
+const clipSchema = z.object({
+  name: z.string().regex(CLIP_NAME),
+  start: z.number(),
+  end: z.number(),
+  aspect: z.string().nullable(),
+  focus: z.union([z.literal("face"), z.number()]),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  tracked: z.boolean().describe("Whether its crop follows the speaker's face"),
+});
+
+export type Clip = z.infer<typeof clipSchema>;
 
 /** What `vid assemble` made the finished video from, as it records in `project/out/assembly.json`. */
 export const assemblySchema = z.object({
@@ -78,10 +97,23 @@ export const assemblySchema = z.object({
         .describe(
           "A hash of everything the shot renders from, which changes when the shot does",
         ),
+      clip: z
+        .string()
+        .nullable()
+        .default(null)
+        .describe(
+          "The clip it is laid over alone, or null for the whole video",
+        ),
     }),
   ),
   audio: z.array(z.string()),
-  footage: z.string().describe("A hash of the cut and the sound laid over it"),
+  footage: z
+    .string()
+    .describe("A hash of the cut, the sound laid over it and the clips"),
+  clips: z
+    .array(clipSchema)
+    .default([])
+    .describe("The clips delivered in place of the video, when it has any"),
 });
 
 export type Assembly = z.infer<typeof assemblySchema>;
@@ -304,6 +336,8 @@ export interface StudioReport {
   reviews: ReviewRound[];
   asks: AskRecord[];
   shots: ShotOutcome[];
+  /** The clips delivered in place of the edited video, empty when the edit is one video. */
+  clips: Clip[];
   gate: Gate | undefined;
   budget: {
     targetSeconds: number;

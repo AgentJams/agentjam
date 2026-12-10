@@ -119,6 +119,7 @@ export interface GateOptions extends Pick<
   memoryCgroup: string;
   changesDirectory: string | undefined;
   manifest: ManifestRules | undefined;
+  descriptions: string[];
 }
 
 /** What the gate holds a pull request manifest to, when the task may open more than one pull request. */
@@ -160,6 +161,8 @@ export interface PiPromptContext {
   keepsLedger: boolean;
   maxPullRequests?: number;
   authenticatedHosts: readonly AuthenticatedHost[];
+  /** Whether the agent delivers what this run writes to the outputs directory. */
+  deliversOutputs?: boolean;
 }
 
 /**

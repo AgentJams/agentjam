@@ -92,10 +92,17 @@ export const investigate = defineSkill({
           investigation,
         );
 
+        const media = await RunServices.deliverMedia(task, sandbox);
+
         await task.deliver(investigationArtifact(investigation));
 
         await task.deliver(
-          investigationReport(repository.fullName, investigation, run.summary),
+          investigationReport(
+            repository.fullName,
+            investigation,
+            run.summary,
+            media,
+          ),
         );
       },
     );

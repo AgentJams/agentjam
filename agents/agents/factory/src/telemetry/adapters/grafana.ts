@@ -17,7 +17,9 @@ import type {
   MetricSeries,
   PrometheusRangeResponse,
   ProviderFetch,
+  RuleInspection,
   TelemetryAdapter,
+  TimeRange,
 } from "../types.js";
 import {
   formatGrafanaMatcher,
@@ -36,6 +38,11 @@ const toSeverity = (severity = ""): AlertSeverity => {
     ? normalized
     : "critical";
 };
+
+const findDataQuery = ({ data }: GrafanaAlertRule) =>
+  data.find(
+    ({ datasourceUid }) => datasourceUid !== GRAFANA_EXPRESSION_DATASOURCE,
+  );
 
 const publicLabels = (labels: Record<string, string>) =>
   Object.fromEntries(
@@ -94,21 +101,13 @@ export class GrafanaTelemetryAdapter implements TelemetryAdapter {
    * @return The rule's earliest firing alert, or the rule as resolved.
    */
   public async getAlert(ruleUid: string): Promise<Alert> {
-    const rule = await requestJson<GrafanaAlertRule>(
-      this.fetch,
-      grafanaUrl(
-        this.config,
-        `/api/v1/provisioning/alert-rules/${encodeURIComponent(ruleUid)}`,
-      ),
-    );
+    const rule = await this.readRule(ruleUid);
 
     const [firing] = await this.activeAlerts([
       [GRAFANA_RULE_UID_LABEL, "=", rule.uid],
     ]);
 
-    const query = rule.data.find(
-      ({ datasourceUid }) => datasourceUid !== GRAFANA_EXPRESSION_DATASOURCE,
-    )?.model.expr;
+    const query = findDataQuery(rule)?.model.expr;
 
     if (firing !== undefined) {
       return { ...toGrafanaAlert(firing, "firing"), title: rule.title, query };
@@ -134,6 +133,37 @@ export class GrafanaTelemetryAdapter implements TelemetryAdapter {
     };
   }
 
+  public async inspectRule(
+    ruleUid: string,
+    range: TimeRange,
+  ): Promise<RuleInspection> {
+    const source = findDataQuery(await this.readRule(ruleUid));
+    const query = source?.model.expr;
+
+    if (source === undefined || query === undefined) {
+      return { query, returnsData: undefined };
+    }
+
+    try {
+      const series = await this.queryDataSource(source.datasourceUid, {
+        query,
+        ...range,
+      });
+
+      return {
+        query,
+        returnsData: series.some(({ points }) => points.length > 0),
+      };
+    } catch (error) {
+      console.warn(
+        `Couldn't run the query of Grafana rule ${ruleUid} on data source ${source.datasourceUid}`,
+        error,
+      );
+
+      return { query, returnsData: undefined };
+    }
+  }
+
   public async listAlerts(since: Date, scope = ""): Promise<Alert[]> {
     const alerts = await this.activeAlerts(parseGrafanaMatchers(scope));
 
@@ -143,13 +173,6 @@ export class GrafanaTelemetryAdapter implements TelemetryAdapter {
       .toSorted((a, b) => a.changedAt.getTime() - b.changedAt.getTime());
   }
 
-  /**
-   * Runs a PromQL range query on the connection's Prometheus data source.
-   *
-   * @param query The PromQL query and the time range to read.
-   * @return One series per label set, each with its points oldest first.
-   * @throws {Error} If the connection has no Prometheus data source.
-   */
   public async queryMetric(query: MetricQuery): Promise<MetricSeries[]> {
     const { prometheusDatasourceUid } = this.config;
 
@@ -159,10 +182,27 @@ export class GrafanaTelemetryAdapter implements TelemetryAdapter {
       );
     }
 
+    return this.queryDataSource(prometheusDatasourceUid, query);
+  }
+
+  private readRule(ruleUid: string) {
+    return requestJson<GrafanaAlertRule>(
+      this.fetch,
+      grafanaUrl(
+        this.config,
+        `/api/v1/provisioning/alert-rules/${encodeURIComponent(ruleUid)}`,
+      ),
+    );
+  }
+
+  private async queryDataSource(
+    datasourceUid: string,
+    query: MetricQuery,
+  ): Promise<MetricSeries[]> {
     const url = withSearchParams(
       grafanaUrl(
         this.config,
-        `/api/datasources/proxy/uid/${prometheusDatasourceUid}/api/v1/query_range`,
+        `/api/datasources/proxy/uid/${datasourceUid}/api/v1/query_range`,
       ),
       {
         query: query.query,

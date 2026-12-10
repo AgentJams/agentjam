@@ -1,6 +1,7 @@
 """Runs a repository's own checks on the projects a task changed."""
 
 import os
+import shlex
 import signal
 import subprocess
 import time
@@ -33,6 +34,14 @@ def owning_project(projects: list[dict], path: str) -> dict | None:
     holding = [project for project in projects if project["path"] in parents]
 
     return max(holding, key=lambda project: len(PurePosixPath(project["path"]).parts), default=None)
+
+
+def command_from_root(project: str, command: str) -> str:
+    return command if project == "." else f"cd {shlex.quote(project)} && {command}"
+
+
+def describe_commands(commands: list[str]) -> list[str]:
+    return ["Commands run, as a reviewer would run them from the repository's root:", *(f"  {command}" for command in commands)] if commands else []
 
 
 def run_command(command: str, cwd: Path, timeout: float, log: Path) -> dict:
@@ -105,7 +114,7 @@ def check(root: Path, base_revision: str | None, kinds: tuple[str, ...], everyth
         print(f"$ {command}  ({path})", flush=True)
 
         outcome = run_command(command, root / path, timeout, log)
-        results.append({"project": path, "kind": kind, "command": command, "log": str(log), **outcome})
+        results.append({"project": path, "kind": kind, "command": command, "rerun": command_from_root(path, command), "log": str(log), **outcome})
 
     for project in selected:
         for kind in kinds:
@@ -151,6 +160,7 @@ def describe(report: dict) -> str:
         lines.append(f"No project's checks cover: {', '.join(report['unchecked'][:10])}")
 
     lines.append("dev check: passed" if report["passed"] else "dev check: FAILED")
+    lines += describe_commands([result["rerun"] for result in report["results"]])
 
     return "\n".join(lines)
 

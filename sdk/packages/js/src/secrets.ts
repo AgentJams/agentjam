@@ -207,8 +207,8 @@ const constructAuth = (auth: SecretAuth): SecretAuth => {
 
 /**
  * Connects a skill to an API key for a provider with no preset, such as Statuspage. The requester's human enters the
- * base URL and key once in a form the network hosts, and tasks send requests through `connectionFetch()`, which the
- * network forwards with the key added, so the agent never sees it.
+ * base URL and key once in a form the platform hosts, and tasks send requests through `connectionFetch()`, which the
+ * platform forwards with the key added, so the agent never sees it.
  *
  * @param options The provider, how its requests carry the key, the form's defaults, and the requests the skill may send.
  * @returns A connection to list in a skill's `connections`.

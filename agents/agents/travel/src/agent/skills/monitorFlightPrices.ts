@@ -15,6 +15,7 @@ import {
 } from "../../flights/constants.js";
 import { FlightServices } from "../../flights/services.js";
 import {
+  BOOK_SKILL,
   MIN_MONITOR_INTERVAL_HOURS,
   MONITOR_SKILL,
   SEARCH_SKILL,
@@ -98,7 +99,8 @@ const description = () => {
       .subsection("Results", (subsection) => {
         subsection.text(
           "Each run delivers price-check.json with checkedAt, lowestTotalAmount, currency, targetReached " +
-            `and offers in the same format as "${SEARCH_SKILL}". The agent keeps no price history, so ` +
+            `and offers in the same format as "${SEARCH_SKILL}", which can be booked with "${BOOK_SKILL}" ` +
+            "before they expire. The agent keeps no price history, so " +
             "compare runs to see how the fare moved.",
         );
       });

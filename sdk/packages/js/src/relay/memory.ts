@@ -673,6 +673,7 @@ export class MemoryRelay implements Relay {
       case "schedule.followup":
       case "connection.stored":
       case "connection.relink":
+      case "connection.recheck":
         return;
 
       case "connection.revoked":
@@ -690,7 +691,7 @@ export class MemoryRelay implements Relay {
     }
   }
 
-  /** Completes an action up its chain, starting each schedule it left waiting on nothing. */
+  /** Completes an action up its chain, starting each schedule it left waiting on nothing, then rechecks the human's other work awaiting it. */
   private completeAction(
     ready: Extract<Stamped, { type: "connection.ready" }>,
   ) {
@@ -699,6 +700,8 @@ export class MemoryRelay implements Relay {
     for (const { requester, taskId } of done) {
       this.book.activate(requester, taskId);
     }
+
+    this.deliverAll(this.chains.recheck(ready));
   }
 
   /** Ends the requester's tasks and schedules among the holders of a grant its executor lost. */

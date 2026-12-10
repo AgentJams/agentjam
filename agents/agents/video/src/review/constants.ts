@@ -17,6 +17,7 @@ export const STRIP_CONCURRENCY = 6;
 export const STRIPS_TIMEOUT_MS = 4 * 60_000;
 export const REVIEW_DIR = "out/review";
 export const OVERVIEW_STRIP = "overview";
+export const CLIP_STRIP_PREFIX = "clip-";
 
 export const TRANSCRIPT_LINE_WORDS = 12;
 export const MAX_TRANSCRIPT_LINES = 120;

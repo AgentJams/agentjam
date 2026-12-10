@@ -25,6 +25,7 @@ export const WORKSPACE_LAYOUT: WorkspaceLayout = {
   project: `${WORKSPACE_DIR}/case`,
   skills: `${WORKSPACE_DIR}/skills`,
   uploads: `${WORKSPACE_DIR}/uploads`,
+  outputs: `${WORKSPACE_DIR}/outputs`,
 };
 
 // INVARIANT: a task may open a sandbox for its evidence and another for its postmortem, so each is tagged

@@ -23,7 +23,7 @@ def grafana_connection(
 ) -> SecretConnection:
     """Connects a skill to a Grafana instance with a service account token.
 
-    The human enters it in the network's form, and tasks reach Grafana through `connection_fetch()`.
+    The human enters it in the platform's form, and tasks reach Grafana through `connection_fetch()`.
 
     Args:
         allow: The only requests the skill may send with the credential. Defaults to any request under the base URL.

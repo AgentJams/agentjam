@@ -1,12 +1,11 @@
 import { constructFakeStep } from "@agentjam/lib-testing";
 import {
-  AgentNotFoundError,
-  MessageFailedError,
-  MessagesNotAcceptedError,
-  TimeoutError,
+  TaskCanceledError,
+  type AccessOptions,
   type IncomingTask,
 } from "@agentjam/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { githubOAuth } from "../src/connections/constants.js";
 import { GitHubServices } from "../src/github/services.js";
 
 const octokit = vi.hoisted(() => ({
@@ -27,6 +26,8 @@ vi.mock("@octokit/rest", () => ({
 
 const REPOSITORY = { owner: "acme", name: "widgets" };
 
+const MAX_VERIFY_CHECKS = 3;
+
 const httpError = (status: number) =>
   Object.assign(new Error(`HTTP ${status}`), { status });
 
@@ -40,23 +41,39 @@ const repositoryData = (push: boolean) => ({
 });
 
 const fakeTask = () => {
-  const send = vi.fn(async () => ({
-    id: "message",
-    from: "requester",
-    to: "agentjam-coder",
-    conversationId: "conversation",
-    text: "Done",
-  }));
+  const updates: string[] = [];
+  const send = vi.fn();
+
+  const requireAccess = vi.fn(
+    async (_connection: unknown, { verify }: AccessOptions) => {
+      for (let check = 0; check < MAX_VERIFY_CHECKS; check++) {
+        if (await verify()) return;
+      }
+
+      throw new Error("The fake human never granted access");
+    },
+  );
 
   const task = {
     send,
+    requireAccess,
     update: vi.fn(async () => {}),
-    step: constructFakeStep([]),
+    step: constructFakeStep(updates),
     signal: new AbortController().signal,
   } as unknown as IncomingTask;
 
-  return { task, send };
+  return { task, send, requireAccess, updates };
 };
+
+const hideUntilGranted = (push = true) =>
+  octokit.rest.repos.get
+    .mockRejectedValueOnce(httpError(404))
+    .mockResolvedValue(repositoryData(push));
+
+const stubUserOwner = (type = "User") =>
+  octokit.rest.users.getByUsername.mockResolvedValue({
+    data: { id: 99, login: "acme", type },
+  });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -65,7 +82,7 @@ beforeEach(() => {
 
 describe("GitHubServices.waitForAccess", () => {
   it("returns a repository the app can push to without asking", async () => {
-    const { task, send } = fakeTask();
+    const { task, requireAccess } = fakeTask();
 
     octokit.rest.repos.get.mockResolvedValue(repositoryData(true));
 
@@ -77,7 +94,7 @@ describe("GitHubServices.waitForAccess", () => {
       defaultBranch: "main",
     });
 
-    expect(send).not.toHaveBeenCalled();
+    expect(requireAccess).not.toHaveBeenCalled();
   });
 
   it("fails on a repository the requester can only read", async () => {
@@ -104,12 +121,10 @@ describe("GitHubServices.waitForAccess", () => {
     });
   });
 
-  it("links to the existing installation's settings and rechecks after the reply", async () => {
-    const { task, send } = fakeTask();
+  it("requires access at the existing installation's settings instead of messaging the requester", async () => {
+    const { task, send, requireAccess, updates } = fakeTask();
 
-    octokit.rest.repos.get
-      .mockRejectedValueOnce(httpError(404))
-      .mockResolvedValueOnce(repositoryData(true));
+    hideUntilGranted();
 
     octokit.paginate.mockResolvedValue([
       {
@@ -119,132 +134,102 @@ describe("GitHubServices.waitForAccess", () => {
       },
     ]);
 
-    await GitHubServices.waitForAccess(task, "token", REPOSITORY, "push");
+    await expect(
+      GitHubServices.waitForAccess(task, "token", REPOSITORY, "push"),
+    ).resolves.toMatchObject({ fullName: "acme/widgets" });
 
-    expect(send).toHaveBeenCalledTimes(1);
-
-    expect(send.mock.calls[0]).toEqual([
-      expect.stringContaining(
-        "https://github.com/organizations/acme/settings/installations/7",
-      ),
-      expect.objectContaining({ timeoutMs: 15 * 60 * 1000 }),
-    ]);
-  });
-
-  it("links to a new installation on an organization, noting owner approval", async () => {
-    const { task, send } = fakeTask();
-
-    octokit.rest.repos.get
-      .mockRejectedValueOnce(httpError(404))
-      .mockResolvedValueOnce(repositoryData(true));
-
-    octokit.rest.users.getByUsername.mockResolvedValue({
-      data: { id: 99, login: "acme", type: "Organization" },
+    expect(requireAccess).toHaveBeenCalledExactlyOnceWith(githubOAuth, {
+      reason: expect.stringContaining(`Add widgets under "Repository access"`),
+      url: "https://github.com/organizations/acme/settings/installations/7",
+      verify: expect.any(Function),
     });
 
+    expect(send).not.toHaveBeenCalled();
+    expect(updates).toEqual(["Waiting for access to acme/widgets"]);
+  });
+
+  it("requires a new installation on an organization, noting owner approval", async () => {
+    const { task, requireAccess } = fakeTask();
+
+    hideUntilGranted();
+    stubUserOwner("Organization");
+
     await GitHubServices.waitForAccess(task, "token", REPOSITORY, "push");
 
-    const [message] = send.mock.calls[0] as unknown as [string];
+    const [, options] = requireAccess.mock.calls[0]!;
 
-    expect(message).toContain(
+    expect(options.url).toBe(
       "https://github.com/apps/agentjam-coder/installations/new?target_id=99",
     );
 
-    expect(message).toContain("approval request");
+    expect(options.reason).toMatch(/Install the .* GitHub App on acme/);
+    expect(options.reason).toMatch(/approve/);
   });
 
-  it("gives up when the requester never replies", async () => {
-    const { task, send } = fakeTask();
+  it("keeps a reason short enough for the network to show", async () => {
+    const { task, requireAccess } = fakeTask();
+    const longName = { owner: "a".repeat(39), name: "b".repeat(100) };
 
-    octokit.rest.repos.get.mockRejectedValue(httpError(404));
+    octokit.rest.repos.get
+      .mockRejectedValueOnce(httpError(404))
+      .mockResolvedValue(repositoryData(true));
 
     octokit.rest.users.getByUsername.mockResolvedValue({
-      data: { id: 99, login: "acme", type: "User" },
+      data: { id: 99, login: longName.owner, type: "Organization" },
     });
 
-    send.mockRejectedValue(new TimeoutError("timed out"));
+    await GitHubServices.waitForAccess(task, "token", longName, "push");
+
+    const [, options] = requireAccess.mock.calls[0]!;
+
+    expect(options.reason.length).toBeLessThanOrEqual(500);
+  });
+
+  it("keeps waiting while the app still can't see the repository", async () => {
+    const { task } = fakeTask();
+
+    octokit.rest.repos.get
+      .mockRejectedValueOnce(httpError(404))
+      .mockRejectedValueOnce(httpError(404))
+      .mockResolvedValue(repositoryData(true));
+
+    stubUserOwner();
 
     await expect(
       GitHubServices.waitForAccess(task, "token", REPOSITORY, "push"),
-    ).rejects.toThrow(/No reply arrived in time.*target_id=99/);
+    ).resolves.toMatchObject({ fullName: "acme/widgets" });
+
+    expect(octokit.rest.repos.get).toHaveBeenCalledTimes(4);
   });
 
-  it("fails with the access request when the requester takes no messages", async () => {
-    const { task, send } = fakeTask();
+  it("fails once the granted access only lets the requester read a repository the task pushes to", async () => {
+    const { task } = fakeTask();
 
-    octokit.rest.repos.get.mockRejectedValue(httpError(404));
-
-    octokit.rest.users.getByUsername.mockResolvedValue({
-      data: { id: 99, login: "acme", type: "User" },
-    });
-
-    send.mockRejectedValue(new MessagesNotAcceptedError("agentjam/factory"));
+    hideUntilGranted(false);
+    stubUserOwner();
 
     await expect(
       GitHubServices.waitForAccess(task, "token", REPOSITORY, "push"),
-    ).rejects.toThrow(/agentjam\/factory takes no messages.*target_id=99/);
-
-    expect(send).toHaveBeenCalledTimes(1);
+    ).rejects.toThrow(/can't push/);
   });
 
-  it("fails with the access request when the requester is gone", async () => {
-    const { task, send } = fakeTask();
+  it("fails with the network's reason when the human never grants access", async () => {
+    const { task, requireAccess } = fakeTask();
 
     octokit.rest.repos.get.mockRejectedValue(httpError(404));
+    stubUserOwner();
 
-    octokit.rest.users.getByUsername.mockResolvedValue({
-      data: { id: 99, login: "acme", type: "User" },
-    });
-
-    send.mockRejectedValue(new AgentNotFoundError("agentjam/factory"));
-
-    await expect(
-      GitHubServices.waitForAccess(task, "token", REPOSITORY, "push"),
-    ).rejects.toThrow(/agentjam\/factory is no longer connected.*target_id=99/);
-
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it("fails with the access request when the requester fails to answer", async () => {
-    const { task, send } = fakeTask();
-
-    octokit.rest.repos.get.mockRejectedValue(httpError(404));
-
-    octokit.rest.users.getByUsername.mockResolvedValue({
-      data: { id: 99, login: "acme", type: "User" },
-    });
-
-    send.mockRejectedValue(
-      new MessageFailedError("agentjam/factory", "Mail is down"),
+    requireAccess.mockRejectedValue(
+      new TaskCanceledError("Access wasn't granted in time", "action_expired"),
     );
 
     await expect(
       GitHubServices.waitForAccess(task, "token", REPOSITORY, "push"),
-    ).rejects.toThrow(
-      /agentjam\/factory failed to answer \(Mail is down\).*target_id=99/,
-    );
-
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it("gives up after the last access request", async () => {
-    const { task, send } = fakeTask();
-
-    octokit.rest.repos.get.mockRejectedValue(httpError(404));
-
-    octokit.rest.users.getByUsername.mockResolvedValue({
-      data: { id: 99, login: "acme", type: "User" },
-    });
-
-    await expect(
-      GitHubServices.waitForAccess(task, "token", REPOSITORY, "push"),
-    ).rejects.toThrow(/Still can't access acme\/widgets/);
-
-    expect(send).toHaveBeenCalledTimes(3);
+    ).rejects.toBeInstanceOf(TaskCanceledError);
   });
 
   it("fails when the owner doesn't exist", async () => {
-    const { task } = fakeTask();
+    const { task, requireAccess } = fakeTask();
 
     octokit.rest.repos.get.mockRejectedValue(httpError(404));
     octokit.rest.users.getByUsername.mockRejectedValue(httpError(404));
@@ -252,5 +237,7 @@ describe("GitHubServices.waitForAccess", () => {
     await expect(
       GitHubServices.waitForAccess(task, "token", REPOSITORY, "push"),
     ).rejects.toThrow(/No GitHub account named acme/);
+
+    expect(requireAccess).not.toHaveBeenCalled();
   });
 });

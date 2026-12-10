@@ -9,6 +9,7 @@ import { artifactText, useMemoryMongo } from "@agentjam/lib-testing";
 import {
   attachment,
   create,
+  type ActionRequest,
   type Agent,
   type AgentHandlers,
   type JsonObject,
@@ -151,6 +152,12 @@ const QUESTION = {
 };
 
 const HUMAN_ANSWER = "Keep the leftover balance on the card.";
+
+const INSTALLATION_SETTINGS_URL =
+  "https://github.com/organizations/acme/settings/installations/7";
+
+// INVARIANT: the SDK first checks whether a task waiting on access has it this long after asking.
+const ACCESS_CHECK_MS = 5_000;
 
 const ANSWER =
   "Checkout errors are raised in src/checkout/pay.ts, which logs no request id.";
@@ -320,6 +327,7 @@ useMemoryMongo(FactoryDatabase, { clearAfterEach: true });
 useMemoryMongo(CoderDatabase, { clearAfterEach: true });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await Promise.all(agents.map((agent) => agent.close()));
 });
 
@@ -540,6 +548,69 @@ describe("The factory agent's coder tasks", () => {
     );
 
     expect(prompt).toContain("Go on with the assumption you think is safest");
+  });
+
+  it("asks the factory's requester for repository access through their action handler, though they take no messages, then goes on once it's granted", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout"] });
+    const requests: ActionRequest[] = [];
+    let installed = false;
+
+    fakeGitHub({
+      [`GET /repos/${REPOSITORY}`]: () =>
+        installed
+          ? {
+              id: 42,
+              full_name: REPOSITORY,
+              default_branch: "main",
+              permissions: { push: true },
+            }
+          : undefined,
+      "GET /user/installations": () => ({
+        total_count: 1,
+        installations: [
+          { account: { login: "acme" }, html_url: INSTALLATION_SETTINGS_URL },
+        ],
+      }),
+    });
+
+    await connectAgents(
+      { work: giftCardWork },
+      {
+        onActionRequired: (request) => {
+          requests.push(request);
+        },
+      },
+    );
+
+    const build = await buildFeature({ maxPullRequests: 1 });
+
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    installed = true;
+    await vi.advanceTimersByTimeAsync(ACCESS_CHECK_MS);
+
+    expect(
+      artifactText(await build.result(), PULL_REQUESTS_FILE_NAME),
+    ).toContain(pullRequestUrl(8));
+
+    expect(requests).toEqual([
+      {
+        peer: FACTORY,
+        proposalId: build.id,
+        actions: [
+          expect.objectContaining({
+            kind: "oauth",
+            provider: "github-app",
+            url: INSTALLATION_SETTINGS_URL,
+            reason: expect.stringContaining(`under "Repository access"`),
+            origin: expect.objectContaining({ executor: CODER }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(
+      network.deliveriesTo(HUMAN).filter(({ type }) => type === "message"),
+    ).toEqual([]);
   });
 
   it("has the coder explore where an undecided incident runs and then instrument it, with its evidence unpacked for both", async () => {

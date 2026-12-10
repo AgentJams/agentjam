@@ -42,6 +42,8 @@ export type PromptSection = Parameters<
 export interface ReportedError {
   source: Extract<IncidentSource, "error" | "alert" | "deploy">;
   key: string;
+  /** Identifies the alert rule and labels that fired, which each time they fire again shares. */
+  alertKey?: string | undefined;
   url?: string | undefined;
   title: string;
   details: string[];
@@ -49,6 +51,9 @@ export interface ReportedError {
   /** How the pull request resolves it: by fixing the cause, or by reverting the release that brought it. */
   remedy?: "fix" | "revert" | undefined;
 }
+
+/** Decides whether a new incident is investigated now, answering why not when it's held back. */
+export type InvestigationGate = () => Promise<string | undefined>;
 
 /** An error with what an investigation of production's evidence found about it, when there was one. */
 export type ObservedError = ReportedError & {

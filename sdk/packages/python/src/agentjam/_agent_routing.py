@@ -20,6 +20,7 @@ from agentjam._protocol import (
     CommitEnvelope,
     CompleteEnvelope,
     ConnectionReadyEnvelope,
+    ConnectionRecheckEnvelope,
     ConnectionRelinkEnvelope,
     ConnectionRequiredEnvelope,
     ConnectionRevokedEnvelope,
@@ -177,6 +178,9 @@ class EnvelopeRouter:
 
             case ConnectionRelinkEnvelope():
                 await self._access.relink(envelope)
+
+            case ConnectionRecheckEnvelope():
+                await self._access.recheck(envelope)
 
             case ConnectionRevokedEnvelope():
                 self._hear_revocation(envelope)

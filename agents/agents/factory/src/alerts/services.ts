@@ -24,14 +24,23 @@ import { createTelemetryAdapter } from "../telemetry/commands.js";
 import {
   datadogConfigSchema,
   grafanaConfigSchema,
-  type Alert,
   type TelemetryAdapter,
   type TelemetryConnection,
   type TelemetryProvider,
 } from "../telemetry/types.js";
 import { WatermarkCommands } from "../watermarks/commands.js";
-import { AlertWatchCommands, LegacySubscriptionCommands } from "./commands.js";
-import { PROVIDER_TITLES, WEBHOOK_URL_VARIABLES } from "./constants.js";
+import {
+  AlertInvestigationCommands,
+  AlertScopeCommands,
+  AlertWatchCommands,
+  LegacySubscriptionCommands,
+} from "./commands.js";
+import {
+  FIRING_ALERTS_LOOKBACK_MS,
+  INVESTIGATION_LIMITS,
+  PROVIDER_TITLES,
+  WEBHOOK_URL_VARIABLES,
+} from "./constants.js";
 import type { AlertWatch } from "./models.js";
 import {
   datadogAlertEventSchema,
@@ -41,10 +50,14 @@ import {
   type AlertFixInput,
   type DatadogAlertEvent,
   type GrafanaAlertEvent,
+  type TriggeredAlert,
 } from "./types.js";
 import {
+  computeFiringAlerts,
+  computeSkipReason,
   fromDatadogAlert,
   fromGrafanaAlert,
+  isBelowSeverity,
   isFiringEvent,
   toReportedError,
 } from "./utils.js";
@@ -58,6 +71,7 @@ class Services {
       onScheduleActive: (schedule, context) =>
         this.watchAlerts(
           "datadog",
+          schedule.config.scope,
           schedule,
           context,
           (options) =>
@@ -68,16 +82,14 @@ class Services {
 
   public grafanaAlertTrigger() {
     return defineTrigger({
-      description: "A Grafana alert starts firing",
+      description: "A Grafana alert whose labels match a scope starts firing",
       config: grafanaAlertTriggerConfigSchema,
       event: grafanaAlertEventSchema,
       onScheduleActive: ({ config: { scope }, ...schedule }, context) =>
         this.watchAlerts(
           "grafana",
-          {
-            ...schedule,
-            config: scope === undefined ? {} : { matchers: scope },
-          },
+          scope,
+          { ...schedule, config: { matchers: scope } },
           context,
           (options) =>
             grafanaTriggers(ALERT_CONNECTIONS.grafana, options).alert,
@@ -94,6 +106,7 @@ class Services {
 
   private async watchAlerts<Event extends JsonObject>(
     provider: TelemetryProvider,
+    scope: string,
     schedule: TriggerSchedule,
     context: TriggerContext<Event>,
     managedTrigger: (
@@ -110,6 +123,7 @@ class Services {
     }
 
     await this.retireWatch(schedule.id, context);
+    await AlertScopeCommands.set(schedule.id, scope);
 
     const trigger = managedTrigger({
       url,
@@ -119,7 +133,7 @@ class Services {
 
     // INVARIANT: the SDK's trigger fires a push and the poll that recovers it under the same id, so the relay
     // starts one run for both.
-    return trigger.onScheduleActive(schedule, {
+    const activation = await trigger.onScheduleActive(schedule, {
       ...context,
       fire: async (event: TriggerEvent<Event>) => {
         if (isFiringEvent(event)) {
@@ -127,6 +141,17 @@ class Services {
         }
       },
     });
+
+    return {
+      ...activation,
+      stop: async (options) => {
+        await activation?.stop?.(options);
+
+        if (options.reason === "ended") {
+          await AlertScopeCommands.remove(schedule.id);
+        }
+      },
+    };
   }
 
   public webhooks(provider: TelemetryProvider, secret: string): EventSource {
@@ -178,16 +203,18 @@ class Services {
 
   /**
    * Fixes the alert a run of Fix Datadog Alerts or Fix Grafana Alerts fired for: reads the alert's telemetry and
-   * the logs the input chose for evidence, then has the coder agent investigate and fix it,
-   * unless an incident already covers it.
+   * the logs the input chose for evidence, then has the coder agent investigate and fix it, unless an incident
+   * already covers it, the alert says nothing about the code, or the repository's alerts reached their limits.
    *
    * Precondition: the task is a run of the provider's `alert_triggered` schedule, whose skill connects the provider.
+   *
+   * Postcondition: an alert skipped costs the run nothing, and one held back only its duplicate check.
    *
    * @param model The model that deduplicates the alert and reads the telemetry and logs.
    * @param task The run, whose event carries the alert.
    * @param agent The connected factory agent, which proposes the coder and log search tasks.
    * @param input The schedule's input, with the repository to fix, whether to open a pull request, and the logs to read.
-   * @param alert The alert the run's event carries.
+   * @param triggered The alert the run's event carries.
    * @return `investigation.md` and `pull-request.md`, or the incident that already covers the alert.
    */
   private async fixAlert(
@@ -195,22 +222,38 @@ class Services {
     task: TriggeredTask<DatadogAlertEvent | GrafanaAlertEvent>,
     agent: Agent,
     input: AlertFixInput,
-    alert: Alert,
+    triggered: TriggeredAlert,
   ): Promise<LabeledContent[]> {
-    const { provider } = alert;
+    const { provider } = triggered;
 
-    if (alert.status !== "firing") {
-      return [
-        investigationReport(
-          `${task.event.summary}. Only alerts that start firing are investigated.`,
-        ),
-        pullRequestReport("No pull request was opened."),
-      ];
+    if (triggered.status !== "firing") {
+      return this.skipAlert(
+        task,
+        "Only alerts that start firing are investigated",
+      );
+    }
+
+    if (isBelowSeverity(triggered.severity, input.minSeverity)) {
+      return this.skipAlert(
+        task,
+        `It wasn't investigated, since its ${triggered.severity} severity is below the schedule's minimum, ` +
+          input.minSeverity,
+      );
     }
 
     const adapter = createTelemetryAdapter(
       await this.telemetryConnection(provider, task, input),
     );
+
+    const { alert, returnsData } = await this.inspectAlert(triggered, adapter);
+    const skipReason = computeSkipReason(alert, returnsData);
+
+    if (skipReason !== undefined) {
+      return this.skipAlert(
+        task,
+        `It wasn't investigated, since ${skipReason}`,
+      );
+    }
 
     const telemetry: Partial<Record<TelemetryProvider, TelemetryAdapter>> = {};
 
@@ -223,7 +266,10 @@ class Services {
       task,
       agent,
       input,
-      toReportedError(alert),
+      toReportedError(
+        alert,
+        await this.listFiringAlerts(task.scheduleId, alert, adapter),
+      ),
       {
         telemetry,
         deploys:
@@ -231,7 +277,99 @@ class Services {
             ? { datadog: adapter }
             : {},
       },
+      () => this.admitInvestigation(task.principal, input.repository),
     );
+  }
+
+  private skipAlert(task: TriggeredTask<unknown>, reason: string) {
+    return [
+      investigationReport(`${task.event.summary}. ${reason}.`),
+      pullRequestReport("No pull request was opened."),
+    ];
+  }
+
+  private async inspectAlert(alert: TriggeredAlert, adapter: TelemetryAdapter) {
+    if (alert.query !== undefined) {
+      return { alert, returnsData: undefined };
+    }
+
+    try {
+      const { query, returnsData } = await adapter.inspectRule(alert.ruleId, {
+        from: alert.changedAt,
+        to: new Date(Math.max(Date.now(), alert.changedAt.getTime())),
+      });
+
+      return { alert: { ...alert, query }, returnsData };
+    } catch (error) {
+      console.warn(
+        `Couldn't read ${PROVIDER_TITLES[alert.provider]} rule ${alert.ruleId}, so screening the alert without it`,
+        error,
+      );
+
+      return { alert, returnsData: undefined };
+    }
+  }
+
+  private async listFiringAlerts(
+    scheduleId: string | undefined,
+    alert: TriggeredAlert,
+    adapter: TelemetryAdapter,
+  ) {
+    const watched =
+      scheduleId === undefined
+        ? null
+        : await AlertScopeCommands.find(scheduleId);
+
+    if (watched === null) return [];
+
+    try {
+      const since = new Date(
+        alert.changedAt.getTime() - FIRING_ALERTS_LOOKBACK_MS,
+      );
+
+      return computeFiringAlerts(
+        await adapter.listAlerts(since, watched.scope),
+        alert,
+      );
+    } catch (error) {
+      console.warn(
+        `Couldn't list the alerts firing in ${PROVIDER_TITLES[alert.provider]} scope ${watched.scope}`,
+        error,
+      );
+
+      return [];
+    }
+  }
+
+  private async admitInvestigation(principal: string, repository: string) {
+    // INVARIANT: investigations are ranked by id, so the concurrent runs of one alert storm agree on
+    // which of them are within the limits, and only those start.
+    const started = await AlertInvestigationCommands.record(
+      principal,
+      repository,
+    );
+
+    for (const {
+      maxInvestigations,
+      windowMs,
+      window,
+    } of INVESTIGATION_LIMITS) {
+      const since = new Date(started.startedAt.getTime() - windowMs);
+
+      if (
+        (await AlertInvestigationCommands.countThrough(started, since)) >
+        maxInvestigations
+      ) {
+        await AlertInvestigationCommands.remove(started._id);
+
+        return (
+          `alerts already started ${maxInvestigations} investigation${maxInvestigations === 1 ? "" : "s"} ` +
+          `in ${repository} in the last ${window}, the most the factory starts in that time`
+        );
+      }
+    }
+
+    return undefined;
   }
 
   public async datadogTelemetry({

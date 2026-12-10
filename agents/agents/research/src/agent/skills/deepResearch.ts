@@ -2,7 +2,6 @@ import { MarkdownPromptRenderer } from "@4arch/strompt";
 import {
   CHAIN_FILES_NOTE,
   DEFAULT_UPLOAD_LIMITS,
-  keptSandboxText,
   uploadLimitsText,
 } from "@agentjam/lib-harness";
 import { modelChoiceSchema } from "@agentjam/lib-models";
@@ -90,7 +89,7 @@ const description = () => {
       .subsection("Follow-ups", (subsection) => {
         subsection.text(
           `A follow-up task goes on from the earlier research, and its data, instead of starting over, and so does ` +
-            `a new task that attaches its ${PROJECT_PACK_NAME}. Say what to add, correct or drop. ${keptSandboxText()}`,
+            `a new task that attaches its ${PROJECT_PACK_NAME}. Say what to add, correct or drop.`,
         );
       })
       .subsection("Deliverable", (subsection) => {

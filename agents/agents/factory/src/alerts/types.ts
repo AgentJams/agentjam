@@ -1,7 +1,10 @@
+import type { Types } from "mongoose";
 import { z } from "zod";
 import { errorFixInputSchema } from "../errors/types.js";
-import { grafanaConfigSchema } from "../telemetry/types.js";
+import { grafanaConfigSchema, type Alert } from "../telemetry/types.js";
 import { parseGrafanaMatchers } from "../telemetry/utils.js";
+import { ALERT_SEVERITIES } from "./constants.js";
+import type { AlertInvestigation } from "./models.js";
 
 export const datadogAlertTriggerConfigSchema = z.object({
   scope: z
@@ -26,14 +29,23 @@ export const grafanaAlertTriggerConfigSchema = z.object({
         return false;
       }
     }, 'Use Alertmanager label matchers, such as service="checkout",env="prod"')
-    .optional()
     .describe(
-      'Alertmanager label matchers such as service="checkout",env="prod", which narrow the alerts handled. ' +
-        "Every alert is handled without one",
+      'Alertmanager label matchers such as service="checkout",env="prod", which choose the alerts routed to the ' +
+        "factory's contact point",
     ),
 });
 
-export const grafanaAlertFixInputSchema = errorFixInputSchema.extend({
+export const alertFixInputSchema = errorFixInputSchema.extend({
+  minSeverity: z
+    .enum(ALERT_SEVERITIES)
+    .optional()
+    .describe(
+      "The least severe alerts to investigate. Alerts below it are skipped at no cost, and an alert whose rule " +
+        "sets no severity counts as critical",
+    ),
+});
+
+export const grafanaAlertFixInputSchema = alertFixInputSchema.extend({
   prometheusDatasourceUid: grafanaConfigSchema.shape.prometheusDatasourceUid,
 });
 
@@ -69,6 +81,20 @@ export const grafanaAlertEventSchema = z.object({
 });
 
 export type GrafanaAlertEvent = z.infer<typeof grafanaAlertEventSchema>;
+
+/** An alert a schedule's run fired for, with the key it keeps each time the same rule and labels fire again. */
+export type TriggeredAlert = Alert & { alertKey: string };
+
+export interface InvestigationLimit {
+  maxInvestigations: number;
+  windowMs: number;
+  /** The window as the reports name it, such as "hour". */
+  window: string;
+}
+
+export type AlertInvestigationRecord = AlertInvestigation & {
+  _id: Types.ObjectId;
+};
 
 /** What an earlier version of the factory subscribed at the provider for a schedule, by the provider's ids. */
 export interface AlertSubscription {

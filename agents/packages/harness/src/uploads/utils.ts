@@ -1,5 +1,4 @@
 import { posix } from "node:path";
-import { KEPT_FOR_MS } from "../workspace/constants.js";
 import { FALLBACK_UPLOAD_NAME, UPLOADS_COPY_NOTE } from "./constants.js";
 import type { UploadLimits, Uploads } from "./types.js";
 
@@ -48,7 +47,3 @@ export const uploadLimitsText = ({
   totalBytes,
 }: UploadLimits) =>
   `up to ${files} files, at most ${sizeText(fileBytes)} each and ${sizeText(totalBytes)} together`;
-
-export const keptSandboxText = (condition = "") =>
-  `A one-off task's sandbox is kept for ${KEPT_FOR_MS / (24 * 60 * 60 * 1000)} days after it ends, however it ended, ` +
-  `and the first follow-up of it${condition} goes on there, with everything the task left.`;

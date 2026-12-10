@@ -47,6 +47,8 @@ Look at every shot that came back (`vid snap <id> --frames 6`), then at the whol
 
 ## 6. Finish
 
+When the requester asks for clips, such as a vertical teaser, list them in `clips.json` before making shots, since a clip of another shape changes where graphics can sit. `references/clips.md` covers clips and the shots made for one clip alone.
+
 Add what spans the video (captions, sound), then call `finish`. It assembles the video, measures it, and puts it before a reviewer who has seen nothing but the finished frames and the requester's words. The reviewer judges each direction from a strip of frames across its moment, so a direction is met only if a stranger can see it there.
 
 - A refusal lists each direction that isn't met with what the reviewer saw. Look at the same frames (`vid strip final --from S --to E --frames 6`) before deciding what to change, then send the shots back in one `buildShots` call.

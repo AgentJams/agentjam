@@ -45,6 +45,7 @@ import {
 } from "../src/research/constants.js";
 import { MAX_NOTES_REFUSALS } from "../src/researcher/constants.js";
 import {
+  OUTPUTS_DIR,
   SEARCH_CENTS,
   SEARCH_HOST,
   SEARCH_LOG_FILE,
@@ -833,6 +834,27 @@ describe("fact checks, literature reviews and comparisons", () => {
 
     expect(files).toEqual(["matrix.csv", PROJECT_PACK_NAME]);
     expect(report).not.toContain("## Review notes");
+  });
+
+  it("delivers what the director wrote to its outputs after the files it named, before the project", async () => {
+    director.steps.push(
+      planStep(REVENUE),
+      writeStep("report.md", REPORT),
+      writeStep(`${OUTPUTS_DIR}/revenue-by-year.csv`, "year,revenue\n"),
+      finishStep(),
+    );
+
+    const { files, updates } = await researched(REQUEST);
+
+    expect(files).toEqual(["revenue-by-year.csv", PROJECT_PACK_NAME]);
+
+    expect(updates).toContain(
+      "Delivered revenue-by-year.csv (1 KB) from the outputs directory.",
+    );
+
+    expect(promptOf(director.model, 1)).toContain(
+      `Anything you write to ${OUTPUTS_DIR}/ is delivered`,
+    );
   });
 
   it("asks no matrix of a fact check", async () => {
