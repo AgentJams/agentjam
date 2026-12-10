@@ -210,7 +210,33 @@ describe("toolbox tools", () => {
           content: "x",
         })
       ).message,
-    ).toContain("outside the project");
+    ).toContain(`outside the project and ${LAYOUT.outputs}/`);
+  });
+
+  it("lets a model with no scope write and edit its outputs, but not a worker", async () => {
+    const sandbox = fakeSandbox();
+    const tools = sandbox.toolbox.tools(context(sandbox));
+    const chart = `${LAYOUT.outputs}/charts/q3.svg`;
+
+    const written = await run(tools.write, { path: chart, content: "<svg/>" });
+
+    const edited = await run(tools.edit, {
+      path: chart,
+      oldText: "<svg/>",
+      newText: "<svg></svg>",
+      replaceAll: false,
+    });
+
+    const worker = sandbox.toolbox.tools(
+      context(sandbox, { scope: "parts/opener" }),
+    );
+
+    const refused = await run(worker.write, { path: chart, content: "x" });
+
+    expect(written.message).toContain("Wrote ../outputs/charts/q3.svg");
+    expect(edited.message).toContain("replacing 1 place");
+    expect(sandbox.files.get(chart)).toBe("<svg></svg>");
+    expect(refused.message).toContain("outside parts/opener/");
   });
 
   it("shows an image, reads a text file, and says when a file is missing", async () => {

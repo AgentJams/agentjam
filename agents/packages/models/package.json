@@ -20,7 +20,7 @@
     "test": "vitest run"
   },
   "author": "AgentJam Team",
-  "license": "Apache-2.0",
+  "license": "ISC",
   "dependencies": {
     "@ai-sdk/anthropic": "catalog:",
     "@ai-sdk/openai": "catalog:",

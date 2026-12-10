@@ -4,6 +4,7 @@ export const SWEEP_INTERVAL_MS = 6 * 60 * 60_000;
 // INVARIANT: E2B doesn't bill a paused sandbox, so keeping one this long costs nothing.
 export const KEPT_FOR_MS = 7 * 24 * 60 * 60_000;
 export const MAX_CHAIN_SANDBOXES = 20;
+export const MAX_LISTED_DEPTH = 8;
 export const DEFAULT_BUILD_COMMAND = "pnpm template:build";
 export const KEEPABLE_METADATA = { keepable: "true" };
 // INVARIANT: a kept sandbox is adopted only before this share of its keep is left, so the sweep doesn't

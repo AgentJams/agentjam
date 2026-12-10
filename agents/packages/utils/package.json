@@ -19,7 +19,7 @@
     "typecheck": "tsc --noEmit"
   },
   "author": "AgentJam Team",
-  "license": "Apache-2.0",
+  "license": "ISC",
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:"

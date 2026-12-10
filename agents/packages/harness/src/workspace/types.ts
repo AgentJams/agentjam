@@ -13,6 +13,11 @@ export interface CommandOutcome {
   output: string;
 }
 
+export interface ListedFile {
+  path: string;
+  bytes: number;
+}
+
 export interface FileLabel {
   name: string;
   mimeType: string;
@@ -84,6 +89,8 @@ export interface WorkspaceLayout {
   skills: string;
   /** The directory the requester's files are copied to, beside the project, which `view` reads and `write` and `edit` refuse. */
   uploads: string;
+  /** The directory whose files `deliverOutputs` delivers as they are, outside anything the agent commits or packs, which `write` and `edit` reach. */
+  outputs: string;
 }
 
 export interface WorkbenchSettings {

@@ -1,5 +1,7 @@
 import {
   CommandExitError,
+  FileNotFoundError,
+  FileType,
   GuestUnresponsiveError,
   Sandbox,
   SandboxNotFoundError,
@@ -8,8 +10,12 @@ import {
   type SandboxInfo,
   type SandboxNetworkOpts,
 } from "e2b";
-import { DEFAULT_BUILD_COMMAND, MAX_CHAIN_SANDBOXES } from "./constants.js";
-import type { CommandOutcome, SandboxFile } from "./types.js";
+import {
+  DEFAULT_BUILD_COMMAND,
+  MAX_CHAIN_SANDBOXES,
+  MAX_LISTED_DEPTH,
+} from "./constants.js";
+import type { CommandOutcome, ListedFile, SandboxFile } from "./types.js";
 import { isNotFound, shortened } from "./utils.js";
 
 class Commands {
@@ -141,6 +147,31 @@ class Commands {
 
   public async size(sandbox: Sandbox, path: string) {
     return (await sandbox.files.getInfo(path)).size;
+  }
+
+  public async listFiles(
+    sandbox: Sandbox,
+    directory: string,
+  ): Promise<ListedFile[]> {
+    const entries = await sandbox.files
+      .list(directory, { depth: MAX_LISTED_DEPTH })
+      .catch((error: unknown) => {
+        if (error instanceof FileNotFoundError) return [];
+
+        throw error;
+      });
+
+    return entries
+      .filter(({ type }) => type === FileType.FILE)
+      .map(({ path, size }) => ({ path, bytes: size }));
+  }
+
+  public async emptyDir(sandbox: Sandbox, path: string) {
+    await sandbox.files.remove(path).catch((error: unknown) => {
+      if (!(error instanceof FileNotFoundError)) throw error;
+    });
+
+    await sandbox.files.makeDir(path);
   }
 
   public async shell(

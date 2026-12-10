@@ -26,6 +26,7 @@ export const LAYOUT: WorkspaceLayout = {
   project: "/home/user/work/project",
   skills: "/home/user/work/skills",
   uploads: "/home/user/work/uploads",
+  outputs: "/home/user/work/outputs",
 };
 
 const usage = {

@@ -10,7 +10,7 @@
     "test:sandboxes": "vitest run --config vitest.sandboxes.config.ts"
   },
   "author": "AgentJam Team",
-  "license": "Apache-2.0",
+  "license": "ISC",
   "type": "module",
   "devDependencies": {
     "@4arch/strompt": "catalog:",

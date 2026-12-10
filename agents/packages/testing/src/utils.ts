@@ -18,7 +18,8 @@ import {
 } from "@agentjam/sdk";
 import type { Sandbox } from "e2b";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { basename } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import {
   afterAll,
   afterEach,
@@ -45,6 +46,7 @@ import type {
   MemoryMongoOptions,
   OAuthChannel,
   OAuthHolder,
+  PackageManifest,
   ProfileDescription,
   UpdateEvent,
 } from "./types.js";
@@ -209,6 +211,34 @@ export const testSkillFiles = (directory: string) => {
   });
 };
 
+const readManifest = (directory: string): PackageManifest =>
+  JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+
+export const missingPeerDependencies = (directory: string) => {
+  const { dependencies = {} } = readManifest(directory);
+
+  return Object.entries(dependencies)
+    .filter(([, version]) => version.startsWith("workspace:"))
+    .flatMap(([library]) => {
+      const { peerDependencies = {} } = readManifest(
+        join(directory, "node_modules", library),
+      );
+
+      return Object.keys(peerDependencies)
+        .filter((peer) => !(peer in dependencies))
+        .map((peer) => `${peer}, for ${library}`);
+    });
+};
+
+export const testPeerDependencies = (directory: string) => {
+  it("lists every peer dependency of its libraries in its dependencies", () => {
+    expect(
+      missingPeerDependencies(directory),
+      "The agent's image installs only its dependencies, so add these to them",
+    ).toEqual([]);
+  });
+};
+
 export const testBuiltTag = (
   agent: string,
   directory: string,
@@ -329,6 +359,23 @@ export const stubSandbox = ({
     async (_sandbox, path) => stored(path).length,
   );
 
+  const pathsUnder = (directory: string) =>
+    [...files.keys()].filter((path) => path.startsWith(`${directory}/`));
+
+  vi.spyOn(WorkspaceCommands, "listFiles").mockImplementation(
+    async (_sandbox, directory) =>
+      pathsUnder(directory).map((path) => ({
+        path,
+        bytes: stored(path).length,
+      })),
+  );
+
+  vi.spyOn(WorkspaceCommands, "emptyDir").mockImplementation(
+    async (_sandbox, directory) => {
+      for (const path of pathsUnder(directory)) files.delete(path);
+    },
+  );
+
   vi.spyOn(Workbench.prototype, "open").mockResolvedValue(workspace);
   vi.spyOn(Workbench.prototype, "reopen").mockResolvedValue(workspace);
   vi.spyOn(Workbench.prototype, "adopt").mockResolvedValue(undefined);
@@ -363,7 +410,7 @@ const unsupported = (method: string) => async () => {
 };
 
 /**
- * Keeps OAuth grants in memory the way the AgentJam network keeps them, for one task or
+ * Keeps OAuth grants in memory the way AgentJam's credentials service keeps them on the network, for one task or
  * schedule at a time: a holder with no grant gets a fresh link, its callback stores the grant, and its token is read
  * back until the holder is released. Grants are never shared, refreshed or revoked, and choosing, pinning, denying
  * and listing accounts aren't supported.

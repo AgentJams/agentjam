@@ -4,16 +4,16 @@ import { tester } from "../tester.ts";
 tester.run("padding-around-expect-groups", expects, {
   valid: [
     `
-it("runs a delegated task end to end", async () => {
-  const alice = await connect({ name: "alice", network });
+it("keeps a renewed lease from expiring", async () => {
+  const lease = { replyId: randomUUID() };
 
-  const task = await alice.propose("bob", "the report");
-  const events = await collect(task.events());
+  await leases.hold(lease, SHORT_TTL_MS);
+  await sleep(SHORT_TTL_MS * 2);
 
-  await expect(task.result()).resolves.toMatchObject([{ text: "Done" }]);
-  expect(events.map((event) => event.type)).toEqual(["update", "artifact"]);
+  await expect(rival.claimExpired(100)).resolves.toEqual([]);
+  expect(lease.replyId).toBeDefined();
 
-  await alice.close();
+  await leases.release(lease);
 });
 `,
     `
@@ -62,13 +62,13 @@ stop();
     },
     {
       code: `
-const events = await collect(task.events());
-await expect(task.result()).resolves.toMatchObject([{ text: "Done" }]);
+await leases.renew([lease], LONG_TTL_MS);
+await expect(rival.claimExpired(100)).resolves.toEqual([]);
 `,
       output: `
-const events = await collect(task.events());
+await leases.renew([lease], LONG_TTL_MS);
 
-await expect(task.result()).resolves.toMatchObject([{ text: "Done" }]);
+await expect(rival.claimExpired(100)).resolves.toEqual([]);
 `,
       errors: [{ messageId: "group" }],
     },

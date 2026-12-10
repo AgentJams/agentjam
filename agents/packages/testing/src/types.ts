@@ -38,6 +38,11 @@ export type FakeCommandHandler = (
   command: string,
 ) => Partial<CommandOutcome> | void | Promise<Partial<CommandOutcome> | void>;
 
+export interface PackageManifest {
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
 export interface FakeSandboxOptions {
   /** Runs `Workbench.close` for real against the fake, so a test can check what the sandbox's runtime bills the task it's given. */
   realClose?: boolean;

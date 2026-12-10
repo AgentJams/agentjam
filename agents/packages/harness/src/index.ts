@@ -80,6 +80,27 @@ export {
   seededRows,
   unmetRows,
 } from "./ledger/utils.js";
+export {
+  DEFAULT_OUTPUT_LIMITS,
+  OUTPUT_ARTIFACT_KEY_PREFIX,
+} from "./outputs/constants.js";
+export { OutputServices } from "./outputs/services.js";
+export type {
+  OutputFile,
+  OutputLimits,
+  OutputOptions,
+  OutputRedactor,
+  OutputSource,
+  OutputTask,
+  Outputs,
+  SkippedOutput,
+} from "./outputs/types.js";
+export {
+  isTextOutput,
+  outputType,
+  outputsGuide,
+  outputsUpdate,
+} from "./outputs/utils.js";
 export { MAX_REMARKS, REVIEW_NAME, REVIEW_NOUN } from "./review/constants.js";
 export { ReviewServices } from "./review/services.js";
 export { reviewSchema } from "./review/types.js";
@@ -150,7 +171,6 @@ export type {
   WorkspaceUploadOptions,
 } from "./uploads/types.js";
 export {
-  keptSandboxText,
   sizeText,
   uploadLimitsText,
   uploadName,
@@ -164,6 +184,7 @@ export type {
   AdoptOptions,
   CommandOutcome,
   FileLabel,
+  ListedFile,
   OpenOptions,
   ReleaseOptions,
   SandboxFile,

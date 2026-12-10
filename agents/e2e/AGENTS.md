@@ -2,12 +2,12 @@
 
 ## Introduction
 
-This package checks that the agents in `agents/` work together the way the AgentJam network chains them. It connects several agents' real skills, each through the same `connection()` its `src/index.ts` uses, on one SDK `MemoryRelay`, and does two things:
+This package checks that the agents in `agents/` work together the way the platform chains them. It connects several agents' real skills, each through the same `connection()` its `src/index.ts` uses, on one SDK `MemoryRelay`, and does two things:
 
 - **Follows a bug report from an email to a pull request** through the mail, factory and coder agents (`tests/softwareFactory.test.ts`):
   1. A human's client agent schedules mail's **Categorize Emails** on `email_received`.
   2. Mail labels each new email, and delivers it as `email.json`.
-  3. The human proposes the factory's **Investigate Bug Report** for each run whose output is labeled `Bug`, attaching its `email.json`. On the AgentJam network, a schedule's follow-up (`then`) does this, but `MemoryRelay` doesn't run follow-ups, so the test takes the relay's place.
+  3. The human proposes the factory's **Investigate Bug Report** for each run whose output is labeled `Bug`, attaching its `email.json`. On the platform, a schedule's follow-up (`then`) does this, but `MemoryRelay` doesn't run follow-ups, so the test takes the relay's place.
   4. The factory reads the email and has the coder **Investigate** it. Once the coder confirms a real bug, the factory files a GitHub issue and has the coder **Implement Change** with `linkIssue`.
 - **Checks every call one agent makes to another against the provider's real contract.** The agents mirror each other's contracts in their own code: skill names, input types, attachment names and artifact schemas. Each agent's own tests check it against its copy, so the copies can drift from the provider unnoticed. Here, each consumer builds its real request with its own code, and the provider handles it with its own handlers.
 
@@ -42,6 +42,7 @@ Attachments are checked where the provider reads them: the coder writes only the
 | factory (Improve Observability) | coder **Explore Repository**, then **Implement Change** | `model`, `evidence.zip`; `answer.md` back | `factoryToCoder` |
 | factory | coder **Monitor Pull Request Reviews**, by Implement Change's subscription | trigger `review_feedback` with `{repository, pullRequest, model, monitorCi}`, the Implement Change task's model and CI watch, and no input | `softwareFactory`, `factoryToCoder` |
 | coder | its requester, by message | pi's question, passed up by the factory to its own requester | `factoryToCoder` |
+| coder | its requester, by `requireAccess` | the GitHub App installation link for a repository it can't see, as an action passed up by the factory to its own requester | `factoryToCoder` |
 | security (Test Merged Pull Requests, White-Box Review) | coder **Implement Change** | `{repository, baseBranch, model}`; `pull-request.md` back | `securityToCoder` |
 | sales (Draft Outreach) | mail **Manage Inbox** | `{allowSending}` within 300 cents, and no `model`, with the request in its text and `prospects.json` and `cold-email.md` attached; `emails.json` back | `salesToMail` |
 | sales (Account Brief) | research **Deep Research** | `model`, within 300 cents scaled from gpt-6-luna's prices to that model; the report text and `research-project.zip` back | `salesToResearch` |
@@ -59,7 +60,7 @@ Everything the agents run in this repository is real, including their skills, th
 - **Models:** the mail classifier is a decision mock that labels each test email with one category, and the factory's duplicate check returns no duplicate, using the factory's own `createMockModel`. The factory's investigator calls `searchLogs` once. The sales agent's model writes one email, the security agent's screener finds the findings fixable, and the research agent's director follows a script from `agents/research/tests/researchFakes.ts`. Each agent gets its mocks through its own `ModelFactory`, as `connection(modelFor)` takes it. The sales agent's mock and research's `crewModel` carry the id of the model the task chose, so research prices every role's calls at that model's rates, while the factory's and security agent's mocks keep ids of their own.
 - **OAuth:** every account (mail's email account, which is a Gmail one, GitHub, and the coder's GitHub App) is already connected, so no consent is asked for. The stand-ins replace the OAuth connections in each agent's `src/connections/constants.ts`. The factory's secret connections there stay real, so `vitest.config.ts` sets the OAuth client settings the module reads when it loads, along with the coder's and mail's, whose real connections `tests/connections.test.ts` loads. It also sets `EXA_API_KEY`, which the sales agent reads when it loads.
 - **Splunk:** the relay holds the factory's `splunk` secret, whose `fetch` answers the search with the factory's own Splunk fixture.
-- **GitHub:** `fakeGitHub` stubs `fetch` for `api.github.com`, answering the repository, user, issue, pull request and review calls the factory, coder and security agents make, and records them. Pull requests are numbered from 8 in the order they open, and a test can override any route, as the security test does for the merged pull request it tests.
+- **GitHub:** `fakeGitHub` stubs `fetch` for `api.github.com`, answering the repository, user, issue, pull request and review calls the factory, coder and security agents make, and records them. Pull requests are numbered from 8 in the order they open, and a test can override any route, as the security test does for the merged pull request it tests. A route that answers `undefined` gets a 404, as the repository does until the access test grants it.
 - **E2B and pi:** the coder's `CodingSandbox.boot` gives a `CoderSandboxes` sandbox (`tests/sandboxes.ts`). It starts from the coder's own `fakeSandbox`, holds the files pi writes as the test scripts them, keeps every file the coder writes, and unpacks `evidence.zip` for real. Its snapshots keep the pi sessions of the sandbox they were taken of, so a later task can fork an earlier one's session, as `continueFrom` asks. The factory's, security agent's, research agent's and sales agent's sandboxes are `stubSandbox` from `@agentjam/lib-testing`, where the factory's packs `evidence.zip` for real from the files its investigation wrote. `Sandbox.deleteSnapshot` from `e2b` is stubbed.
 - **MongoDB:** `mongodb-memory-server` runs it in memory, and each agent's `database` (from `src/database/models.ts`) connects to its own database.
 
@@ -77,7 +78,7 @@ The workspace pins every library to one version in its catalog, so the agents an
 
 - **`tests/softwareFactory.test.ts`:**
   1. **A bug report handed to the factory,** with a feature request and then a bug report arriving:
-     - Mail labels each email through Gmail, and only the bug report's run lists `Bug` in its structured output, which is what a follow-up's `match` reads on the AgentJam network.
+     - Mail labels each email through Gmail, and only the bug report's run lists `Bug` in its structured output, which is what a follow-up's `match` reads on the platform.
      - The human hands that run's `email.json` to the factory, under the human's principal (`guest:alice`).
      - The factory has the coder Investigate, with the email's body in the task's text, and receives `investigation.json`. It then has the coder Implement Change, with `linkIssue` closing the issue it filed. Both coder tasks have the factory's task as parent and the same principal.
      - Implement Change subscribes the factory to Monitor Pull Request Reviews on the pull request it opened, which reaches the coder as a `schedule.start` with the task's model and `monitorCi` in its config, under the same principal.
@@ -95,6 +96,7 @@ The workspace pins every library to one version in its catalog, so the agents an
 - **`tests/factoryToCoder.test.ts`:**
   - **Build Feature:** the coder plans two steps, opens the first pull request against `main` as a draft and the second stacked on it, plans again from the first, reviews the top against every row, repairs the row the first review left unmet, and reviews again. Opening each pull request subscribes the factory to its Monitor Pull Request Reviews on the task's model, and the repair, which pushes to a pull request the factory is already subscribed to, starts no second subscription. Each step's `ledger.json` seeds the coder's ledger with the step's rows.
   - **Questions:** pi asks a question while planning. The factory passes it up to its requester, and pi goes on with their answer, or, when the requester takes no messages, with its own assumption.
+  - **Repository access:** the coder can't see the repository, so it requires access to it. The request reaches the factory's requester, who takes no messages, through `onActionRequired` with the installation's settings link, and once the repository is visible the coder's next access check finds it and the feature is built.
   - **Improve Observability:** for an incident whose stored evidence decided nothing, the coder explores and then instruments the repository, with `evidence.zip` unpacked for both, and the factory reports the coder's `answer.md`.
 
   Build Feature and Improve Observability run on `gpt-6.2-astra`, and every coder sandbox they start runs pi on it. The questions run on the default.
@@ -121,9 +123,9 @@ The workspace pins every library to one version in its catalog, so the agents an
 
 It is excluded from `pnpm test` and CI. Run it with `pnpm test:sandboxes`, after setting `E2B_API_KEY` in `e2e/.env` or the environment, whenever the convention, the uploads or an agent's workbench changes. Its global setup builds any agent's template whose tag isn't built, and it refuses to run with `E2B_TEMPLATE` set, since every agent would read it as its own template. Each test closes the sandboxes of the chains it started, and `e2b sandbox list` shows any left behind by a test that was stopped.
 
-## Manual check on the AgentJam network
+## Manual check on the platform
 
-The flows through real providers and the AgentJam chat can't run here, so check them from the chat with the agents connected to the network. Use a GitHub repository you can push to, and a Gmail or Outlook account you can send mail to.
+The deployed flows can't run here, so check them in staging from the AgentJam chat, with the agents deployed and connected. Use a GitHub repository you can push to, and a Gmail or Outlook account you can send mail to.
 
 ### A bug report through the software factory
 

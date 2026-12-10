@@ -15,6 +15,7 @@ const LAYOUT = {
   project: "/home/user/project",
   skills: "/home/user/skills",
   uploads: "/home/user/uploads",
+  outputs: "/home/user/outputs",
 };
 
 const workbench = new Workbench({
@@ -106,6 +107,40 @@ describe("stubSandbox", () => {
     expect(sandbox.files.get("/home/user/project/report.md")).toBe(
       "# Report\n",
     );
+  });
+
+  it("delivers what a toolbox writes to the outputs directory", async () => {
+    stubSandbox();
+
+    const workspace = await workbench.open("task");
+    const tools = toolbox.tools(context(workspace));
+
+    const task = {
+      deliver: vi.fn().mockResolvedValue(undefined),
+      update: vi.fn().mockResolvedValue(undefined),
+      signal: new AbortController().signal,
+    };
+
+    await tools.write.execute!(
+      { path: `${LAYOUT.outputs}/chart.csv`, content: "a,b\n" },
+      { toolCallId: "call", messages: [], context: undefined },
+    );
+
+    const outputs = await workbench.deliverOutputs(workspace, task);
+
+    expect(outputs.delivered).toEqual([{ name: "chart.csv", bytes: 4 }]);
+    expect(task.deliver).toHaveBeenCalledOnce();
+  });
+
+  it("empties the outputs directory, and nothing else, when asked", async () => {
+    const sandbox = stubSandbox();
+
+    sandbox.files.set(`${LAYOUT.outputs}/chart.csv`, "a,b\n");
+    sandbox.files.set(`${LAYOUT.project}/notes.md`, "kept");
+
+    await WorkspaceCommands.emptyDir(sandbox.workspace.sandbox, LAYOUT.outputs);
+
+    expect([...sandbox.files.keys()]).toEqual([`${LAYOUT.project}/notes.md`]);
   });
 
   it("spies on skill uploads, and closes without billing unless asked to close for real", async () => {

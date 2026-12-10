@@ -68,7 +68,7 @@ export class Toolbox {
       }),
       write: tool({
         description:
-          "Writes a whole file in the project, creating its directories",
+          "Writes a whole file in the project or the outputs directory, creating its directories",
         inputSchema: writeInputSchema,
         execute: (input) =>
           this.guarded(context, () => this.write(input, context)),
@@ -171,12 +171,14 @@ export class Toolbox {
   }
 
   private writablePath(path: string, { scope }: ToolboxContext) {
-    const { project } = this.settings.layout;
+    const { project, outputs } = this.settings.layout;
 
-    return resolvedPath(
-      path,
-      project,
-      scope === undefined ? project : `${project}/${scope}`,
+    if (scope !== undefined)
+      return resolvedPath(path, project, `${project}/${scope}`);
+
+    return (
+      resolvedPath(path, project, project) ??
+      resolvedPath(path, project, outputs)
     );
   }
 
@@ -185,8 +187,13 @@ export class Toolbox {
   }
 
   private outsideScope(path: string, { scope }: ToolboxContext): ToolOutput {
+    const writable =
+      scope === undefined
+        ? `the project and ${this.settings.layout.outputs}/`
+        : `${scope}/, the one directory you write in`;
+
     return {
-      message: `${path} is outside ${scope === undefined ? "the project" : `${scope}/, the one directory you write in`}. Nothing was written.`,
+      message: `${path} is outside ${writable}. Nothing was written.`,
       images: [],
     };
   }
