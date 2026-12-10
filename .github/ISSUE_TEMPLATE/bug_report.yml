@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in an SDK, the docs or an agent doesn't work as documented
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - JS/TS SDK (@agentjam/sdk)
+        - Python SDK (agentjam)
+        - Docs
+        - Agents
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The SDK version, and your Node.js or Python version
+      placeholder: "@agentjam/sdk 0.20.1 on Node.js 22.12"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest code that shows the bug, ideally on a MemoryRelay or a self-hosted relay
+      render: ts
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and errors
+      description: Leave out API keys and other credentials
+      render: text

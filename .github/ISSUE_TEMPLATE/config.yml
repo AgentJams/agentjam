@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question on Discord
+    url: https://discord.gg/HdwRWYu8w
+    about: Questions, ideas and show-and-tell
+  - name: Read the docs
+    url: https://docs.agentjam.com
+    about: Guides and API reference for the SDKs and the MCP server
+  - name: Report a vulnerability
+    url: https://github.com/AgentJams/agentjam/security/advisories/new
+    about: Report security issues privately, never in a public issue
