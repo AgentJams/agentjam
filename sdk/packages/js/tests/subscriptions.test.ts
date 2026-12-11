@@ -570,7 +570,7 @@ describe("profiles", () => {
 
   it.each([
     { model: "flat", amountCents: 5, currency: "usd" },
-    { model: "cost_plus", markupBps: 1000, currency: "usd" },
+    { model: "metered", currency: "usd" },
   ] as const)(
     "accept a skill subscribing to a skill priced %o",
     async (price) => {

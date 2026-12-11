@@ -13,8 +13,8 @@ import {
 import { githubOAuth } from "../../connections/constants.js";
 import { LogServices } from "../../logs/services.js";
 import {
+  INCIDENT_PRICE,
   INVESTIGATE_BUG_REPORT_SKILL_NAME,
-  SKILL_PRICE,
 } from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
@@ -73,7 +73,7 @@ export const investigateBugReport = defineSkill({
   input: bugReportInputSchema,
   runsAs: ["oneOff"],
   connections: [githubOAuth],
-  price: SKILL_PRICE,
+  price: INCIDENT_PRICE,
   delegates: (proposal) => pickDelegates(proposal),
   perform: (task, { modelFor, agent }) => {
     const { input } = task;

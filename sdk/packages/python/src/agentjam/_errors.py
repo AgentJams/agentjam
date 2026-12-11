@@ -168,7 +168,7 @@ class TaskCommittedError(AgentJamError):
 
 
 class UncoveredCostError(AgentJamError):
-    """Raised by a task's `commit()` when its requester can't fund the cost plus the skill's markup."""
+    """Raised by a task's `commit()` when its requester can't fund the task's charge."""
 
     def __init__(self, message: str, required_cents: float, code: LimitCode) -> None:
         super().__init__(message)

@@ -12,8 +12,8 @@ from agentjam._types import (
     FollowUp,
     JsonObject,
     Message,
-    Price,
     ProposalAction,
+    ReadPrice,
     RecapOmission,
     ScheduleFollowUp,
     TaskStatus,
@@ -660,7 +660,7 @@ class TaskView(WireModel):
     executor: str
     text: str
     skill: str | None = None
-    price: Price | None = None
+    price: ReadPrice = None
     status: TaskStatus
     schedule_id: str | None = None
     """The schedule the task is a run of, along with its run number."""
@@ -726,7 +726,7 @@ class ScheduleView(WireModel):
     executor: str
     text: str
     skill: str | None = None
-    price: Price | None = None
+    price: ReadPrice = None
     cadence: Cadence
     budget: Budget | None = None
     then: ScheduleFollowUp | None = None

@@ -5,7 +5,7 @@ import { ERROR_REPORTED_TRIGGER_NAME } from "../../errors/constants.js";
 import { ErrorServices } from "../../errors/services.js";
 import { errorFixInputSchema } from "../../errors/types.js";
 import { SentryServices } from "../../sentry/services.js";
-import { FIX_SENTRY_ERRORS_SKILL_NAME, SKILL_PRICE } from "../constants.js";
+import { FIX_SENTRY_ERRORS_SKILL_NAME, INCIDENT_PRICE } from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
   errorFixResultDescription,
@@ -71,7 +71,7 @@ export const fixSentryErrors = defineSkill({
   triggers: {
     [ERROR_REPORTED_TRIGGER_NAME]: SentryServices.newErrorTrigger(),
   },
-  price: SKILL_PRICE,
+  price: INCIDENT_PRICE,
   delegates: (proposal) => pickErrorFixDelegates(proposal),
   perform: (task, { modelFor, agent }) => {
     const { input } = task;

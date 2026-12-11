@@ -16,9 +16,8 @@ import {
 } from "../../selection/utils.js";
 import {
   DEFAULT_PROSPECTS,
-  MARKUP_BPS,
   MAX_PROSPECTS,
-  PROSPECT_MIN_AUTHORIZED_CENTS,
+  PROSPECT_PRICE,
   PROSPECT_REPORT_FORMAT,
   PROSPECT_SKILL,
 } from "../constants.js";
@@ -65,12 +64,7 @@ export const prospect = defineSkill({
     result: PROSPECT_REPORT_FORMAT,
   }),
   input: prospectInputSchema,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: PROSPECT_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: PROSPECT_PRICE,
   consider: (proposal) => {
     const rejection = sandboxRejection(proposal);
 

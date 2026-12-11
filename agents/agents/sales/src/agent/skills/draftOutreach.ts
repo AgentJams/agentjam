@@ -7,9 +7,8 @@ import {
 } from "../../outreach/constants.js";
 import { OutreachServices } from "../../outreach/services.js";
 import {
-  DRAFT_OUTREACH_MIN_AUTHORIZED_CENTS,
+  DRAFT_OUTREACH_PRICE,
   DRAFT_OUTREACH_SKILL,
-  MARKUP_BPS,
   MAX_LISTED_FIELD_CHARS,
   MAX_LISTED_NOTE_CHARS,
 } from "../constants.js";
@@ -91,12 +90,7 @@ export const draftOutreach = defineSkill({
       'where status is "drafted" or "sent", and a sent email has no draftId',
   }),
   input: draftOutreachInputSchema,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: DRAFT_OUTREACH_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: DRAFT_OUTREACH_PRICE,
   delegates: [MANAGE_INBOX_DELEGATE],
   runsAs: ["oneOff"],
   irreversible: true,

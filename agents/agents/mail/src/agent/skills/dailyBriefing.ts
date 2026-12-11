@@ -3,12 +3,13 @@ import { QUERY_TOOL_NAMES } from "../../assistant/constants.js";
 import { AssistantServices } from "../../assistant/services.js";
 import { accountInputSchema } from "../../auth/types.js";
 import { emailConnection } from "../../connections/constants.js";
-import {
-  DAILY_BRIEFING_SKILL,
-  MAIL_SKILL_MIN_AUTHORIZED_CENTS,
-} from "../constants.js";
+import { DAILY_BRIEFING_SKILL, MAIL_SKILL_HOLD_CENTS } from "../constants.js";
 import { defineSkill } from "../types.js";
-import { accountChoice, costPlusPrice, timetableScheduling } from "../utils.js";
+import {
+  accountChoice,
+  constructMailPrice,
+  timetableScheduling,
+} from "../utils.js";
 
 const description = () => {
   const renderer = new MarkdownPromptRenderer();
@@ -38,7 +39,7 @@ export const dailyBriefing = defineSkill({
   description: description(),
   input: accountInputSchema.default({}),
   connections: [emailConnection],
-  price: costPlusPrice(MAIL_SKILL_MIN_AUTHORIZED_CENTS),
+  price: constructMailPrice(MAIL_SKILL_HOLD_CENTS, { low: 2, high: 30 }),
   perform: (task, { model }) =>
     AssistantServices.run(model, task, {
       description: description(),

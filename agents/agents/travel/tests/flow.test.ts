@@ -313,7 +313,7 @@ describe("with Duffel stubbed", () => {
       expect.objectContaining({
         offerId: "off_test",
         airline: "Duffel Airways",
-        estimatedBookingChargeCents: 22_780,
+        estimatedBookingChargeCents: 20_500,
         includedBags: { carryOn: 1, checked: 0 },
         refundable: false,
         changeable: true,

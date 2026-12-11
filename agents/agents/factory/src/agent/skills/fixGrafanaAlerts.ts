@@ -5,7 +5,7 @@ import { AlertServices } from "../../alerts/services.js";
 import { grafanaAlertFixInputSchema } from "../../alerts/types.js";
 import { CODER_AGENT_NAME } from "../../coder/constants.js";
 import { grafanaAlertsConnection } from "../../connections/constants.js";
-import { FIX_GRAFANA_ALERTS_SKILL_NAME, SKILL_PRICE } from "../constants.js";
+import { FIX_GRAFANA_ALERTS_SKILL_NAME, INCIDENT_PRICE } from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
   alertDedupeDescription,
@@ -77,7 +77,7 @@ export const fixGrafanaAlerts = defineSkill({
   triggers: {
     [ALERT_TRIGGERED_TRIGGER_NAME]: AlertServices.grafanaAlertTrigger(),
   },
-  price: SKILL_PRICE,
+  price: INCIDENT_PRICE,
   delegates: (proposal) => pickErrorFixDelegates(proposal),
   consider: () =>
     AlertServices.receivesWebhooks("grafana")

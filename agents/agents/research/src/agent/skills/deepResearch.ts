@@ -11,11 +11,7 @@ import { MATRIX_FILE } from "../../kinds/constants.js";
 import { deliverableSchema } from "../../kinds/types.js";
 import { PROJECT_PACK_NAME } from "../../research/constants.js";
 import { ResearchServices } from "../../research/services.js";
-import {
-  DEEP_RESEARCH_MIN_AUTHORIZED_CENTS,
-  DEEP_RESEARCH_SKILL_NAME,
-  MARKUP_BPS,
-} from "../constants.js";
+import { DEEP_RESEARCH_PRICE, DEEP_RESEARCH_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 
 // WARNING: a missing input reads as {}, since the SDK rejects a proposal that sends no input to a skill whose schema requires an object.
@@ -109,12 +105,7 @@ export const deepResearch = defineSkill({
   name: DEEP_RESEARCH_SKILL_NAME,
   description: description(),
   input: deepResearchInputSchema,
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: DEEP_RESEARCH_MIN_AUTHORIZED_CENTS,
-  },
+  price: DEEP_RESEARCH_PRICE,
   perform: (task, context) =>
     ResearchServices.research(context, task, undefined, task.input),
 });

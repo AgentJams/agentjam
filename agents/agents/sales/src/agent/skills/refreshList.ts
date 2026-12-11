@@ -5,9 +5,8 @@ import { RefreshServices } from "../../refresh/services.js";
 import {
   DEFAULT_PEOPLE_RESULTS,
   LISTED_PERSON_FORMAT,
-  MARKUP_BPS,
   MAX_PEOPLE_RESULTS,
-  REFRESH_LIST_MIN_AUTHORIZED_CENTS,
+  REFRESH_LIST_PRICE,
   REFRESH_LIST_SKILL,
 } from "../constants.js";
 import { defineSkill } from "../types.js";
@@ -46,12 +45,7 @@ export const refreshList = defineSkill({
       '"updated":[{"name","linkedinUrl","was":{"title","company"},"now":{"title","company"}}],"previousCheckedAt"}',
   }),
   input: refreshListInputSchema,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: REFRESH_LIST_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: REFRESH_LIST_PRICE,
   consider: ({ cron }) => {
     if (
       cron !== undefined &&

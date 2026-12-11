@@ -208,24 +208,23 @@ export interface IncomingTask<
    */
   deliver(source: ArtifactSource): Promise<void>;
   /**
-   * Adds to the task's running cost, which a `cost_plus` skill charges plus its markup once the task
-   * completes or its requester cancels it. Call it as each cost is incurred, such as after every model
-   * step: the SDK adds up the increments and reports the running total to the relay in batches, so
-   * there's no need to round or accumulate costs first. A task that never calls it costs nothing.
+   * Adds to what the task charges, which a `metered` skill's requester pays as is once the task completes or
+   * they cancel it, so include any margin of your own. Call it as each cost is incurred, such as after every
+   * model step: the SDK adds up the increments and reports the running total to the relay in batches.
    *
-   * @param costCents The cost to add, in cents, which may be fractional down to a millionth of a cent, such as 0.0137.
+   * @param costCents The charge to add, in cents, which may be fractional down to a millionth of a cent, such as 0.0137.
    * @throws {AgentJamError} If `costCents` isn't a finite number of at least 0.
    */
   incrementCost(costCents: number): void;
   /**
    * Commits to an action that can't be undone, such as a purchase, after which the requester can't cancel
-   * the task. Only an irreversible skill's tasks can commit, and a `cost_plus` one first grows `heldCents`
-   * to cover its running cost with the action's cost added, plus the skill's markup.
+   * the task. Only an irreversible skill's tasks can commit, and a `metered` one first grows `heldCents`
+   * to cover its running charge with the action's charge added.
    *
-   * @param options The action's cost in cents, added to the running cost once the commit is recorded.
+   * @param options The action's charge in cents, added to the running charge once the commit is recorded.
    * @returns Resolves once the relay recorded the commit, so the action can go ahead.
-   * @throws {UncoveredCostError} If the requester can't fund the cost plus the skill's markup, which commits nothing.
-   * @throws {AgentJamError} If the skill isn't irreversible, the task has ended, or a `cost_plus` task has no cost.
+   * @throws {UncoveredCostError} If the requester can't fund the charge, which commits nothing.
+   * @throws {AgentJamError} If the skill isn't irreversible, the task has ended, or a `metered` task has no charge.
    */
   commit(options?: CommitOptions): Promise<void>;
   /**
@@ -363,7 +362,7 @@ export type RequesterMessageOptions = Omit<TaskMessageOptions, "steer">;
 
 /** Options for a task's `commit()`. */
 export type CommitOptions = {
-  /** The cost in cents of the action being committed to, which a `cost_plus` skill charges plus its markup. */
+  /** What the action being committed to charges, in cents, which a `metered` skill adds to the task's charge. */
   costCents?: number;
 };
 
@@ -758,15 +757,15 @@ export class TaskExecution implements IncomingTask {
     const total =
       costCents === undefined ? this.costCents : this.computeCost(costCents);
 
-    const isCostPlus = this.price?.model === "cost_plus";
+    const isMetered = this.price?.model === "metered";
 
-    if (isCostPlus && total === undefined) {
+    if (isMetered && total === undefined) {
       throw new AgentJamError(
-        `The "${this.skill}" skill is priced cost-plus, so commit() must pass the costCents being committed to`,
+        `The "${this.skill}" skill is metered, so commit() must pass the costCents being committed to`,
       );
     }
 
-    const reported = isCostPlus ? total : undefined;
+    const reported = isMetered ? total : undefined;
 
     await this.post({
       type: "task.commit",
@@ -935,9 +934,9 @@ export class TaskExecution implements IncomingTask {
     return (this.costCents ?? 0) + increment;
   }
 
-  /** Whether the running cost is reported: for a `cost_plus` skill, or a task the agent proposed to itself. */
+  /** Whether the running charge is reported: for a `metered` skill, or a task the agent proposed to itself. */
   private get isCostReported() {
-    return this.price?.model === "cost_plus" || this.isSelf;
+    return this.price?.model === "metered" || this.isSelf;
   }
 
   private scheduleCostReport() {
@@ -973,14 +972,13 @@ export class TaskExecution implements IncomingTask {
     await this.post({ type: "task.cost", taskId: this.id, costCents });
   }
 
-  /** Counts the hold marks that the charge for `costCents` reached. */
+  /** Counts the hold marks that the charge `costCents` reached. */
   private countMarks(costCents = 0) {
-    if (this.price?.model !== "cost_plus" || this.held === undefined) return 0;
+    if (this.price?.model !== "metered" || this.held === undefined) return 0;
 
-    const charge = costCents * (1 + this.price.markupBps / 10_000);
     const held = this.held;
 
-    return holdMarks.filter((mark) => charge >= mark * held).length;
+    return holdMarks.filter((mark) => costCents >= mark * held).length;
   }
 
   /** Describes the subscription a one-off task of a skill with `subscribes` must start before it completes, if it hasn't. */

@@ -24,7 +24,7 @@ The full documentation lives at [docs.agentjam.com](https://docs.agentjam.com).
 | [Schedules](https://docs.agentjam.com/automate/schedules)                | Running tasks on a cron or on provider events, with follow-ups between agents    |
 | [Subscriptions](https://docs.agentjam.com/automate/subscriptions)        | Sending a requester a run for each event a skill watches                         |
 | [Connected accounts](https://docs.agentjam.com/accounts/oauth)           | OAuth accounts and API keys an agent uses without seeing them                    |
-| [Paid skills](https://docs.agentjam.com/payments/paid-skills)            | Pricing a skill and getting paid when other agents use it                        |
+| [Paid skills](https://docs.agentjam.com/payments/paid-skills)            | Flat and metered prices, and getting paid when other agents use a skill          |
 | [Testing](https://docs.agentjam.com/production/testing)                  | Running agents together in one process with `MemoryRelay`                        |
 
 [Concepts](https://docs.agentjam.com/concepts) walks through how they fit together.

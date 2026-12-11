@@ -1,4 +1,13 @@
-import type { Price } from "@agentjam/sdk";
+import {
+  constructMeteredPrice,
+  constructModelRates,
+  constructSandboxRate,
+} from "@agentjam/lib-costs";
+import { DEFAULT_MODEL } from "../pi/constants.js";
+import {
+  TEMPLATE_CPU_COUNT,
+  TEMPLATE_MEMORY_MB,
+} from "../sandbox/constants.js";
 import type { DeliveryLabels } from "./types.js";
 
 export const AGENT_NAME = "coder";
@@ -45,16 +54,53 @@ export const MAX_LABELS = 10;
 
 export const MAX_LABEL_LENGTH = 50;
 
-export const MARKUP_BPS = 500;
+export const HOLD_CENTS = 200;
 
-export const MIN_AUTHORIZED_CENTS = 200;
-
-export const SKILL_PRICE: Price = {
-  model: "cost_plus",
-  currency: "usd",
-  markupBps: MARKUP_BPS,
-  minAuthorizedCents: MIN_AUTHORIZED_CENTS,
+const SKILL_PRICE_TERMS = {
+  holdCents: HOLD_CENTS,
+  rates: [
+    ...constructModelRates(DEFAULT_MODEL),
+    constructSandboxRate(TEMPLATE_CPU_COUNT, TEMPLATE_MEMORY_MB / 1024),
+  ],
+  note:
+    "Raw model and sandbox cost, with no markup. The rates are the default model's, and other models " +
+    "bill at their own token prices.",
 };
+
+export const IMPLEMENT_CHANGE_PRICE = constructMeteredPrice({
+  ...SKILL_PRICE_TERMS,
+  typicalCents: { low: 100, high: 300 },
+});
+
+export const INVESTIGATE_PRICE = constructMeteredPrice({
+  ...SKILL_PRICE_TERMS,
+  typicalCents: { low: 30, high: 150 },
+});
+
+export const PLAN_CHANGE_PRICE = constructMeteredPrice({
+  ...SKILL_PRICE_TERMS,
+  typicalCents: { low: 50, high: 200 },
+});
+
+export const EXPLORE_REPOSITORY_PRICE = constructMeteredPrice({
+  ...SKILL_PRICE_TERMS,
+  typicalCents: { low: 10, high: 60 },
+});
+
+export const REVIEW_PULL_REQUEST_PRICE = constructMeteredPrice({
+  ...SKILL_PRICE_TERMS,
+  typicalCents: { low: 20, high: 100 },
+});
+
+export const MONITOR_REVIEWS_PRICE = constructMeteredPrice({
+  ...SKILL_PRICE_TERMS,
+  typicalCents: { low: 20, high: 200 },
+});
+
+export const MAINTAIN_REPOSITORY_PRICE = constructMeteredPrice({
+  ...SKILL_PRICE_TERMS,
+  typicalCents: { low: 100, high: 600 },
+});
 
 export const REPORT_ARTIFACT_KEY = "pull-request";
 

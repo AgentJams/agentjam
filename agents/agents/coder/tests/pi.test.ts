@@ -1,3 +1,4 @@
+import { computeTokenCostCents } from "@agentjam/lib-costs";
 import { openRows } from "@agentjam/lib-harness";
 import { attachment, type Attachment } from "@agentjam/sdk";
 import { describe, expect, it, vi } from "vitest";
@@ -30,7 +31,12 @@ import {
 } from "../src/pi/constants.js";
 import { ProgressFeed } from "../src/pi/feed.js";
 import { PiRun, PiServices } from "../src/pi/services.js";
-import type { PiCommand, PiJob, PiSessionStart } from "../src/pi/types.js";
+import type {
+  PiCommand,
+  PiJob,
+  PiSessionStart,
+  SupportedModel,
+} from "../src/pi/types.js";
 import { piSkills, reduceGateBudget, sessionId } from "../src/pi/utils.js";
 import {
   GATE_EXTENSION_PATH,
@@ -65,12 +71,13 @@ const assistantMessage = (overrides: object = {}) => ({
   },
 });
 
-const followRun = (...chunks: string[]) => {
+const followModelRun = (model: SupportedModel, ...chunks: string[]) => {
   const onUpdate = vi.fn();
   const onCostCents = vi.fn();
   const onEvent = vi.fn();
 
   const run = new PiRun(
+    model,
     { onUpdate, onCostCents, onEvent },
     new ProgressFeed(onUpdate, async () => []),
   );
@@ -78,6 +85,17 @@ const followRun = (...chunks: string[]) => {
   chunks.forEach((chunk) => run.push(chunk));
 
   return { run, onUpdate, onCostCents, onEvent };
+};
+
+const followRun = (...chunks: string[]) =>
+  followModelRun("gpt-6.1-sol", ...chunks);
+
+const tokenUsage = {
+  input: 100_000,
+  cacheRead: 300_000,
+  cacheWrite: 50_000,
+  output: 20_000,
+  cost: { total: 9.99 },
 };
 
 describe("PiRun", () => {
@@ -154,6 +172,32 @@ describe("PiRun", () => {
     );
 
     expect(onEvent).toHaveBeenLastCalledWith({ type: "turn_end" });
+  });
+
+  it("prices token usage from the model cost table rather than pi's catalog", () => {
+    const { onCostCents } = followRun(
+      record(assistantMessage({ usage: tokenUsage })),
+    );
+
+    const expectedCents = computeTokenCostCents("gpt-6.1-sol", {
+      inputTokens: 450_000,
+      cachedInputTokens: 300_000,
+      cacheWriteTokens: 50_000,
+      outputTokens: 20_000,
+    });
+
+    expect(onCostCents).toHaveBeenCalledTimes(1);
+    expect(onCostCents.mock.calls[0]?.[0]).toBeCloseTo(expectedCents);
+    expect(expectedCents).not.toBeCloseTo(999);
+  });
+
+  it("falls back to pi's cost for models the cost table doesn't price", () => {
+    const { onCostCents } = followModelRun(
+      "gemini-pro-latest",
+      record(assistantMessage({ usage: tokenUsage })),
+    );
+
+    expect(onCostCents).toHaveBeenCalledWith(999);
   });
 
   it("bills compaction", () => {

@@ -7,7 +7,7 @@ The video agent makes narrated explainer videos animated with [Manim Community](
 - `explainer-video` takes `{ topic, audience?, durationSeconds?, style?, styleNotes?, checkpoints?, model? }` and delivers `explainer.mp4`, a 1080p30 video, `script.json`, the script with the start and end of every scene and beat in the video, `qc.json`, the `QualityReport` of its checks, and `project.json`, everything needed to edit the video later.
 - `make-video` takes `{ instructions, checkpoints?, maxDurationSeconds?, canvas?, model? }` with a `project.json` or a video attached, or a `canvas` of `{ durationSeconds, aspect? }` to make a video from nothing (see [Editing](#editing)). A `project.json` is remade by the explainer's stages, and a video or a canvas is made as a coding problem in the sandbox (see [Studio](#studio)).
 
-Both are priced `cost_plus` with a `MARKUP_BPS` markup, holding `EXPLAINER_MIN_AUTHORIZED_CENTS` or `EDIT_MIN_AUTHORIZED_CENTS` up front, which the relay grows as the cost does. Requesters cap a task's cost with `maxPriceCents`. Both run only as one-off tasks (`runsAs: ["oneOff"]`), so the SDK refuses a schedule of either before the agent sees it.
+Both are priced `metered` at raw cost with no markup, holding `HOLD_CENTS` up front, with a rate card of model, sandbox and narration rates, which the relay grows as the cost does. Requesters cap a task's cost with `maxPriceCents`. Both run only as one-off tasks (`runsAs: ["oneOff"]`), so the SDK refuses a schedule of either before the agent sees it.
 
 ## Models
 

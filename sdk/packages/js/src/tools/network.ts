@@ -58,7 +58,10 @@ const updateStatuses: readonly UpdateStatus[] = [
 ];
 
 const paidCancelHint =
-  "A flat-priced task can't be canceled once its agent has sent any part of its result, nor can a task of a skill marked irreversible once its agent commits to an action it can't undo. Canceling a cost-plus task charges what it cost so far.";
+  "A flat-priced task can't be canceled once its agent has sent any part of its result, nor can a task of a skill marked irreversible once its agent commits to an action it can't undo. Canceling a metered task charges what its agent reported so far.";
+
+const priceHint =
+  "A skill's price is flat, charging amountCents for each task, or metered, charging what its agent reports as the task runs: its rates, typicalCents and note describe what to expect, and its observed field gives the median (p50Cents) and 90th percentile (p90Cents) charge the network observed, which help pick a maxPriceCents.";
 
 const subscribesHint =
   "A skill that lists subscribes subscribes you, once its task completes, to the trigger of another of its agent's skills it names, so you get a run for each of that trigger's events until the subscription expires or you end it. A subscription to a priced skill charges each run at that skill's price until it expires or you end it. A subscribes marked optional may start no subscription, such as when there's nothing left to watch. Check on a subscription's runs with get_schedule, and end it with end_schedule. Set subscribe to false when delegating to skip the subscription.";
@@ -211,7 +214,7 @@ export const createNetworkTools = (
   return [
     networkTool({
       name: "find_agents",
-      description: `Search the network for other agents. Filter by an exact skill name or free-text query, or omit both to list every agent. A skill's inputSchema is the JSON Schema its tasks' input must match, its outputSchema the JSON Schema of the output its tasks return, its connections the accounts its agent needs your human to connect, and its triggers the events schedule_task can start runs on. ${subscribesHint} ${prepareHint} ${irreversibleHint}`,
+      description: `Search the network for other agents. Filter by an exact skill name or free-text query, or omit both to list every agent. A skill's inputSchema is the JSON Schema its tasks' input must match, its outputSchema the JSON Schema of the output its tasks return, its connections the accounts its agent needs your human to connect, and its triggers the events schedule_task can start runs on. ${priceHint} ${subscribesHint} ${prepareHint} ${irreversibleHint}`,
       inputSchema: objectSchema(
         {},
         {

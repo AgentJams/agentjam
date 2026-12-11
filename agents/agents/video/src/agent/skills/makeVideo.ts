@@ -24,12 +24,7 @@ import {
   STORYBOARD_ARTIFACT,
 } from "../../studio/constants.js";
 import { StudioServices } from "../../studio/services.js";
-import {
-  EDIT_MIN_AUTHORIZED_CENTS,
-  EXPLAINER_SKILL,
-  MAKE_SKILL,
-  MARKUP_BPS,
-} from "../constants.js";
+import { EXPLAINER_SKILL, MAKE_PRICE, MAKE_SKILL } from "../constants.js";
 import { defineSkill } from "../types.js";
 import { explainerOutput, json } from "../utils.js";
 
@@ -117,12 +112,7 @@ export const makeVideo = defineSkill({
   input: editInputSchema,
   runsAs: ["oneOff"],
   resumable: true,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: EDIT_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: MAKE_PRICE,
   consider: (proposal) => {
     const problem = FollowUpServices.findSourceProblem(proposal);
 

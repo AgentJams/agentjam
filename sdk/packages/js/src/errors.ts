@@ -200,7 +200,7 @@ export class TaskCommittedError extends AgentJamError {
   public override readonly name = "TaskCommittedError";
 }
 
-/** Thrown by a task's `commit()` when its requester can't fund the cost plus the skill's markup, within their `maxPriceCents`, spending cap and wallet. */
+/** Thrown by a task's `commit()` when its requester can't fund the task's charge within their `maxPriceCents`, spending cap and wallet. */
 export class UncoveredCostError extends AgentJamError {
   public override readonly name = "UncoveredCostError";
 

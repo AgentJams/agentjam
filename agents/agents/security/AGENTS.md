@@ -2,7 +2,7 @@
 
 ## Introduction
 
-The security agent black-box tests websites on the AgentJam network. It tests a website the requester is authorized to test, the way its users and attackers would, from an E2B sandbox that reaches nothing but that website, and delivers `security-report.md` with each finding's severity, steps to reproduce, evidence and suggested fix, and what was and wasn't covered. Around that test, it retests a finished test's findings, watches a website's attack surface for changes, and reviews the code of a repository its requester owns, in a sandbox with no network. Every skill is priced `cost_plus`, billing each task for its model tokens and its sandbox's time.
+The security agent black-box tests websites on the AgentJam network. It tests a website the requester is authorized to test, the way its users and attackers would, from an E2B sandbox that reaches nothing but that website, and delivers `security-report.md` with each finding's severity, steps to reproduce, evidence and suggested fix, and what was and wasn't covered. Around that test, it retests a finished test's findings, watches a website's attack surface for changes, and reviews the code of a repository its requester owns, in a sandbox with no network. Every skill is priced `metered` at raw cost with no markup, billing each task for its model tokens and its sandbox's time, with a rate card, a typical range and a note from `src/agent/constants.ts`.
 
 The agent runs on `@agentjam/lib-harness`: a director model works in the sandbox with the library's `Toolbox` (`bash`, `write`, `edit`, `view`, `readSkill`) and the `sec` CLI, a `Clock` budgets it, and `FinishServices` and `ReviewServices` decide what is delivered.
 

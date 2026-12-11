@@ -105,6 +105,7 @@
         "group": "Payments",
         "pages": [
           "payments/paid-skills",
+          "payments/pricing",
           "payments/paying",
           "payments/irreversible-actions",
           "payments/wallets",

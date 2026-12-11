@@ -15,7 +15,7 @@ import {
   loginSchema,
   secondLoginSchema,
 } from "../../blackbox/types.js";
-import { BLACK_BOX_SKILL_NAME } from "../constants.js";
+import { BLACK_BOX_PRICE, BLACK_BOX_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 import { considerTest } from "../utils.js";
 
@@ -114,11 +114,7 @@ export const blackBoxTest = defineSkill({
   description: description(),
   input: blackBoxInputSchema,
   runsAs: ["oneOff"],
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: 500,
-  },
+  price: BLACK_BOX_PRICE,
   consider: async (proposal, { loginCheckModel, agent }) => {
     if (
       proposal.input.instructions === undefined &&

@@ -313,13 +313,13 @@ export type Envelope = Routing &
     | {
         type: "task.commit";
         taskId: string;
-        /** The task's whole cost so far in cents, which may be a fraction of a cent, for skills priced at cost plus a markup, which caps what it's charged. */
+        /** The task's whole charge so far in cents, which may be a fraction of a cent, for metered skills, which caps what it's charged. */
         costCents?: number;
       }
     | {
         type: "task.complete";
         taskId: string;
-        /** What the task cost the executor, in cents, which may be a fraction of a cent, for skills priced at cost plus a markup. */
+        /** What the task charges, in cents, which may be a fraction of a cent, for metered skills. */
         costCents?: number;
         /** The task's structured output, which matches its skill's `outputSchema`. */
         output?: JsonObject;
@@ -346,7 +346,7 @@ export type Envelope = Routing &
         /** Set by the relay when it ends the task itself. */
         code?: TaskEndCode;
       }
-    /** Sent by the relay on behalf of `from`, the requester, once what it holds for the cost-plus task `taskId` changed. */
+    /** Sent by the relay on behalf of `from`, the requester, once what it holds for the metered task `taskId` changed. */
     | { type: "task.budget"; taskId: string; heldCents: number }
     /**
      * Sent by the relay on behalf of `from`, the executor, whenever the actions of the open tasks it delegated
@@ -513,7 +513,7 @@ type RelayDraft = Omit<Routing, "from"> &
     | { type: "trigger.stopped"; scheduleId: string }
     /** Moves the task `taskId` this agent delegated to `to` to the sending session, which receives everything the task sent so far. */
     | { type: "task.reattach"; taskId: string }
-    /** Reports the whole cost so far, in cents, of the cost-plus task `taskId` this agent runs for `to`. */
+    /** Reports the whole charge so far, in cents, of the metered task `taskId` this agent runs for `to`. */
     | { type: "task.cost"; taskId: string; costCents: number }
   );
 

@@ -12,7 +12,7 @@ import { CODER_AGENT_NAME, CODER_DELEGATE } from "../../fixes/constants.js";
 import { FixServices } from "../../fixes/services.js";
 import { WhiteBoxServices } from "../../whitebox/services.js";
 import { branchSchema, repositorySchema } from "../../whitebox/types.js";
-import { WHITE_BOX_SKILL_NAME } from "../constants.js";
+import { WHITE_BOX_PRICE, WHITE_BOX_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 
 const whiteBoxInputSchema = z.object({
@@ -90,11 +90,7 @@ export const whiteBoxReview = defineSkill({
   input: whiteBoxInputSchema,
   runsAs: ["oneOff"],
   connections: [githubOAuth],
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: 500,
-  },
+  price: WHITE_BOX_PRICE,
   delegates: ({ input }) => (input.openPullRequest ? [CODER_DELEGATE] : []),
   perform: async (task, { modelFor, agent }) => {
     const { repository, branch, instructions, openPullRequest, model } =

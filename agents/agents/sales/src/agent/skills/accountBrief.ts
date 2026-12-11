@@ -6,11 +6,7 @@ import {
   RESEARCH_AGENT_NAME,
   RESEARCH_SKILL,
 } from "../../research/constants.js";
-import {
-  ACCOUNT_BRIEF_MIN_AUTHORIZED_CENTS,
-  ACCOUNT_BRIEF_SKILL,
-  MARKUP_BPS,
-} from "../constants.js";
+import { ACCOUNT_BRIEF_PRICE, ACCOUNT_BRIEF_SKILL } from "../constants.js";
 import { defineSkill, shortTextSchema } from "../types.js";
 import { describeSkill, resultArtifact } from "../utils.js";
 
@@ -50,12 +46,7 @@ export const accountBrief = defineSkill({
       '{"company","companyUrl","brief"}, where brief is the account brief in Markdown',
   }),
   input: accountBriefInputSchema,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: ACCOUNT_BRIEF_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: ACCOUNT_BRIEF_PRICE,
   runsAs: ["oneOff"],
   perform: async (task, context) =>
     resultArtifact(

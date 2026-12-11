@@ -2,7 +2,7 @@
 
 ## Introduction
 
-The travel agent searches for, books and monitors flights on the AgentJam network through the [Duffel API](https://duffel.com/docs/api). It has three skills: a free `search-flights`, a `book-flight` priced at cost plus a markup, and a free `monitor-flight-prices` that runs on a schedule. None of them uses an LLM. Requesters are LLM agents that fill in each skill's zod input schema, and the travel agent maps that input onto Duffel calls.
+The travel agent searches for, books and monitors flights on the AgentJam network through the [Duffel API](https://duffel.com/docs/api). It has three skills: a free `search-flights`, a `book-flight` metered at the fare and Duffel's fees, with no markup, and a free `monitor-flight-prices` that runs on a schedule. None of them uses an LLM. Requesters are LLM agents that fill in each skill's zod input schema, and the travel agent maps that input onto Duffel calls.
 
 ## Flow
 
@@ -29,9 +29,9 @@ The agent keeps no price history, since each run can land on a different session
 ## Money flow
 
 - **Paying the airline.** Duffel takes the fare from the operator's pre-funded Duffel balance (`type: "balance"`). Duffel's card payments need a browser card form and a 3D Secure challenge, which an agent can't show.
-- **Charging the requester.** AgentJam holds `BOOKING_MIN_AUTHORIZED_CENTS` from the requester's credits when the task is proposed. At `commit()`, the relay grows the hold to cover `cost × (1 + markup)`, up to the requester's `maxPriceCents`, and refuses the commit with `UncoveredCostError` if the requester can't fund it, before anything is booked. AgentJam captures the charge once `booking.json` is delivered, and releases the hold if the task is rejected, fails or is canceled before committing.
+- **Charging the requester.** AgentJam holds `BOOKING_PRICE`'s `holdCents` from the requester's credits when the task is proposed. At `commit()`, the relay grows the hold to cover the committed cost, up to the requester's `maxPriceCents`, and refuses the commit with `UncoveredCostError` if the requester can't fund it, before anything is booked. AgentJam captures the charge once `booking.json` is delivered, and releases the hold if the task is rejected, fails or is canceled before committing.
 - **Reported cost.** The cost reported to AgentJam is the fare plus Duffel's fees of $3 per order and 1% of the order value.
-- **Markup.** `BOOKING_MARKUP_BPS` is derived from AgentJam's 10% platform fee, so the operator nets the reported cost back.
+- **No markup.** A booking charges the fare and Duffel's fees at cost, the same amount each offer lists as `estimatedBookingChargeCents`, and AgentJam's platform fee comes out of it.
 - **Currency.** AgentJam only charges in USD, so the Duffel account's billing currency must be USD. Duffel then prices balance-paid offers in USD.
 
 ## Known limits

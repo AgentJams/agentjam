@@ -4,9 +4,8 @@ import { ENRICHMENT_CONCURRENCY } from "../../enrichment/constants.js";
 import { EnrichmentServices } from "../../enrichment/services.js";
 import {
   ENRICHED_PERSON_FORMAT,
-  ENRICH_PERSON_MIN_AUTHORIZED_CENTS,
+  ENRICH_PERSON_PRICE,
   ENRICH_PERSON_SKILL,
-  MARKUP_BPS,
   MAX_BATCH_PEOPLE,
 } from "../constants.js";
 import { defineSkill, personSchema } from "../types.js";
@@ -34,12 +33,7 @@ export const enrichPerson = defineSkill({
     result: `{"people":[${ENRICHED_PERSON_FORMAT}]}`,
   }),
   input: enrichPersonInputSchema,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: ENRICH_PERSON_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: ENRICH_PERSON_PRICE,
   perform: async (task) => {
     const { people } = task.input;
 

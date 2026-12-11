@@ -6,7 +6,11 @@ import { BUNDLE_FILE_NAME } from "../../retests/constants.js";
 import { RetestServices } from "../../retests/services.js";
 import { accountsOf } from "../../sandbox/utils.js";
 import { readTestScope } from "../../scope/utils.js";
-import { BLACK_BOX_SKILL_NAME, RETEST_SKILL_NAME } from "../constants.js";
+import {
+  BLACK_BOX_SKILL_NAME,
+  RETEST_PRICE,
+  RETEST_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 
 const retestInputSchema = z.object({
@@ -81,11 +85,7 @@ export const retest = defineSkill({
       },
     },
   },
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: 500,
-  },
+  price: RETEST_PRICE,
   consider: (proposal) => {
     const { login, secondLogin } = proposal.input;
 

@@ -13,11 +13,7 @@ import {
   MIN_MONITOR_INTERVAL_MINUTES,
 } from "../../monitors/constants.js";
 import { MonitorServices } from "../../monitors/services.js";
-import {
-  MARKUP_BPS,
-  MONITOR_MIN_AUTHORIZED_CENTS,
-  MONITOR_SKILL_NAME,
-} from "../constants.js";
+import { MONITOR_PRICE, MONITOR_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 
 export const monitorInputSchema = z.object({
@@ -78,12 +74,7 @@ export const monitorWebpages = defineSkill({
   name: MONITOR_SKILL_NAME,
   description: description(),
   input: monitorInputSchema,
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: MONITOR_MIN_AUTHORIZED_CENTS,
-  },
+  price: MONITOR_PRICE,
   consider: ({ cron }) => {
     if (
       cron !== undefined &&

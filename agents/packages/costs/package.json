@@ -2,7 +2,7 @@
   "name": "@agentjam/lib-costs",
   "version": "1.0.0",
   "private": true,
-  "description": "Model and sandbox prices, and how many times one model's prices are another's",
+  "description": "Model and sandbox prices, how many times one model's prices are another's, and the metered prices built from them",
   "type": "module",
   "files": [
     "dist"
@@ -22,9 +22,11 @@
   "author": "AgentJam Team",
   "license": "ISC",
   "peerDependencies": {
+    "@agentjam/sdk": "catalog:",
     "ai": "catalog:"
   },
   "devDependencies": {
+    "@agentjam/sdk": "catalog:",
     "@types/node": "catalog:",
     "ai": "catalog:",
     "typescript": "catalog:",

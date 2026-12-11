@@ -7,8 +7,7 @@ import {
 } from "@agentjam/sdk";
 import { z } from "zod";
 import {
-  BOOKING_MARKUP_BPS,
-  BOOKING_MIN_AUTHORIZED_CENTS,
+  BOOKING_PRICE,
   GENDERS,
   MAX_PASSENGERS,
   TITLES,
@@ -104,12 +103,7 @@ export const bookFlight = defineSkill({
   input: bookFlightInputSchema,
   runsAs: ["oneOff"],
   irreversible: true,
-  price: {
-    model: "cost_plus",
-    markupBps: BOOKING_MARKUP_BPS,
-    minAuthorizedCents: BOOKING_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: BOOKING_PRICE,
   consider: async (proposal) => {
     await FlightServices.assertBookable(proposal.input);
 

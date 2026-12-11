@@ -3,7 +3,7 @@ import type { AgentProfile, JsonObject, Price } from "@agentjam/sdk";
 import { expect } from "vitest";
 import type { Proposal } from "./fakes.js";
 
-const DEFAULT_MIN_AUTHORIZED_CENTS = 50;
+const DEFAULT_HOLD_CENTS = 50;
 
 export const publishedSkill = (
   { skills = [] }: AgentProfile,
@@ -23,7 +23,7 @@ export const heldCents = (price: Price | undefined) =>
     ? 0
     : price.model === "flat"
       ? price.amountCents
-      : (price.minAuthorizedCents ?? DEFAULT_MIN_AUTHORIZED_CENTS);
+      : (price.holdCents ?? DEFAULT_HOLD_CENTS);
 
 const parseInput = async (
   skill: ReturnType<typeof publishedSkill>,

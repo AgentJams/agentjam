@@ -206,7 +206,7 @@ describe("task chains", () => {
         {
           name: "price",
           description: "Price a trip",
-          price: { model: "cost_plus", markupBps: 1000, currency: "usd" },
+          price: { model: "metered", currency: "usd" },
         },
       ],
       onTask: async (task, agent) => {

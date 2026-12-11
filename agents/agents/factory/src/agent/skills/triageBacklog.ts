@@ -8,7 +8,10 @@ import {
   PULL_REQUEST_DELEGATES,
 } from "../../coder/constants.js";
 import { githubOAuth } from "../../connections/constants.js";
-import { SKILL_PRICE, TRIAGE_BACKLOG_SKILL_NAME } from "../constants.js";
+import {
+  TRIAGE_BACKLOG_PRICE,
+  TRIAGE_BACKLOG_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 import { followThroughDescription } from "../utils.js";
 
@@ -64,7 +67,7 @@ export const triageBacklog = defineSkill({
   description: description(),
   input: backlogInputSchema,
   connections: [githubOAuth],
-  price: SKILL_PRICE,
+  price: TRIAGE_BACKLOG_PRICE,
   delegates: (proposal) => pickDelegates(proposal),
   perform: (task, { modelFor, agent }) => {
     const { input } = task;

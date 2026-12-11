@@ -5,11 +5,7 @@ import { DigestCommands } from "../../digests/commands.js";
 import { MIN_DIGEST_INTERVAL_MINUTES } from "../../digests/constants.js";
 import { PROJECT_PACK_NAME } from "../../research/constants.js";
 import { ResearchServices } from "../../research/services.js";
-import {
-  DEEP_RESEARCH_MIN_AUTHORIZED_CENTS,
-  DIGEST_SKILL_NAME,
-  MARKUP_BPS,
-} from "../constants.js";
+import { DIGEST_PRICE, DIGEST_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 
 const digestInputSchema = modelChoiceSchema().prefault({});
@@ -50,12 +46,7 @@ export const researchDigest = defineSkill({
   name: DIGEST_SKILL_NAME,
   description: description(),
   input: digestInputSchema,
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: DEEP_RESEARCH_MIN_AUTHORIZED_CENTS,
-  },
+  price: DIGEST_PRICE,
   consider: ({ cron }) => {
     if (
       cron !== undefined &&

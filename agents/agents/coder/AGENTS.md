@@ -15,7 +15,7 @@ The coder agent makes code changes to a requester's GitHub repository and opens 
 7. **Monitor Pull Request Reviews** runs as a schedule on its `review_feedback` trigger, which watches one open pull request and starts a run for each round of review comments on it. A one-off Implement Change or Maintain Repository task subscribes its requester to it on the pull request it opens or pushes to.
 8. **Manage Repository Secrets** lets the requester's human store, replace, see and delete the credentials, such as a private registry's token, that the sandbox sends to one host each on the requester's tasks on a repository, without pi ever seeing them.
 
-The skills that run a sandbox are priced `cost_plus`, billing the sandbox's and the model's cost plus a 5% markup. Manage Repository Secrets is free.
+The skills that run a sandbox are priced `metered` at raw cost with no markup, billing the sandbox's and the model's cost, each with its own typical range in `src/agent/constants.ts`. `PiRun` prices pi's token usage with `MODEL_COSTS`, so the charge matches the rate card, and falls back to pi's own cost only for models `MODEL_COSTS` doesn't price. Manage Repository Secrets is free.
 
 ## Flow
 
@@ -102,7 +102,7 @@ Watching for reviews is its own schedule rather than part of Implement Change, s
 - The subscription is `optional`, so a task that opens no pull request starts none. Neither does a task whose requester already has a live watch on the pull request, which `ReviewWatchCommands.isWatching` finds by requester, pull request, and repository id or name, among the watches that haven't ended or expired, since two watches would address every round twice.
 - The relay starts the subscription as a schedule with no input, so the skill's input schema takes `undefined` through `.prefault({})`, and a run reads `model`, `thinkingLevel` and `monitorCi` from its event's config first and the schedule's input second.
 - The SDK only lets a one-off task subscribe, so a scheduled run, on Implement Change's triggers or a Maintain Repository cron, delivers the "Review comments" note telling the requester how to schedule the watch themselves. A requester opts out with `subscribe: false` on the proposal. The note is left out then too, since `subscribe` can't tell an opted-out task apart.
-- Its runs are priced as Monitor Pull Request Reviews' own, `cost_plus`, and use the GitHub account the task was granted, which is why the subscribing skills declare `githubOAuth` with at least Monitor's scopes.
+- Its runs are priced as Monitor Pull Request Reviews' own, `metered`, and use the GitHub account the task was granted, which is why the subscribing skills declare `githubOAuth` with at least Monitor's scopes.
 
 ### Scheduling it directly
 

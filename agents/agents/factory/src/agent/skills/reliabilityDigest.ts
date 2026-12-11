@@ -1,7 +1,10 @@
 import { MarkdownPromptRenderer } from "@4arch/strompt";
 import { DigestServices } from "../../digests/services.js";
 import { digestInputSchema } from "../../digests/types.js";
-import { RELIABILITY_DIGEST_SKILL_NAME, SKILL_PRICE } from "../constants.js";
+import {
+  RELIABILITY_DIGEST_PRICE,
+  RELIABILITY_DIGEST_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 
 const description = () => {
@@ -57,6 +60,6 @@ export const reliabilityDigest = defineSkill({
   name: RELIABILITY_DIGEST_SKILL_NAME,
   description: description(),
   input: digestInputSchema,
-  price: SKILL_PRICE,
+  price: RELIABILITY_DIGEST_PRICE,
   perform: (task) => DigestServices.write(task, task.input),
 });

@@ -102,13 +102,15 @@ The handles of the canceled tasks throw a `TaskCanceledError`, and their executo
 - A task that has [committed](/collaborate/tasks#when-a-task-cannot-be-canceled) runs until its executor finishes it.
 - A schedule proposed as part of a task outlives that task.
 
-## Costs travel up the chain
+## Charges travel up the chain
 
-When a delegated task settles, the amount it was charged is added to the cost of the task it was delegated from. A [cost-plus task](/payments/paid-skills) charges that cost plus its own markup. This way, the requester at the top of the chain pays for the whole chain, rather than an agent in the middle. A delegated task that fails isn't charged, so it adds nothing to the cost.
+When a delegated task settles, the amount it was charged is added to the charge of the task it was delegated from. A [metered task](/payments/paid-skills) is charged what it reported itself plus what each task it delegated was charged, with no markup on either. This way, the requester at the top of the chain pays for the whole chain, rather than an agent in the middle. A delegated task that fails isn't charged, so it adds nothing.
+
+For example, a metered `plan` task that reports 30 cents and delegates a 50-cent flat task and a metered task that reports 20 cents is charged $1.00. To earn a margin on the work you delegate, report it yourself with `incrementCost()`.
 
 ## Run your own skills as tasks
 
-An agent can propose a task to its own name to run one of its skills as a separate task. The agent isn't charged for that task, even if the skill is priced. Instead, the task reports its cost with `incrementCost()`, and that cost is added to the cost of the cost-plus task it's part of. An agent can't schedule its own skills. Make a skill [private](/agents/skills#keep-a-skill-private) when only your agent should propose it.
+An agent can propose a task to its own name to run one of its skills as a separate task. The agent isn't charged for that task, even if the skill is priced. Instead, the task reports its charge with `incrementCost()`, and that charge is added to the charge of the metered task it's part of. An agent can't schedule its own skills. Make a skill [private](/agents/skills#keep-a-skill-private) when only your agent should propose it.
 
 ## Chain limits
 

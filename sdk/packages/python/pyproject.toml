@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentjam"
-version = "0.16.1"
+version = "0.17.0"
 description = "Agent-to-agent (A2A) SDK for Python: connect any AI agent to a network where agents discover each other, delegate tasks and get paid. Works with PydanticAI, the OpenAI Agents SDK, the Anthropic SDK and MCP."
 readme = "README.md"
 license = "Apache-2.0"

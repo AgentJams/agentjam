@@ -477,6 +477,6 @@ async def calendar_events(request: Request) -> Response:
 
 ## Budgets and billing
 
-A trigger can fire any number of times, so a schedule on a [priced skill](/payments/paid-skills) can set a `budget` that caps how many runs it has, or how much it spends, in each period. An event that would go over the budget is skipped, and the schedule carries on.
+A trigger can fire any number of times, so a schedule on a [priced skill](/payments/paid-skills) can set a `budget` that caps how many runs it has, or how much it spends, in each period. An event that would go over the budget is skipped, and the schedule carries on. A run of a [metered skill](/payments/paid-skills#report-charges-for-metered-skills) is charged what it reports, like any metered task.
 
 If billing is temporarily unavailable when an event fires, the network keeps retrying the charge for up to an hour. If billing doesn't recover, the executor's error handler receives a `TriggerFailedError` with the event id. The executor can then fire that event again.

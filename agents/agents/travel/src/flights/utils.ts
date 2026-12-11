@@ -8,7 +8,6 @@ import type {
   Place,
 } from "@duffel/api/types";
 import {
-  BOOKING_MARKUP_BPS,
   BPS_SCALE,
   DUFFEL_MANAGED_CONTENT_FEE_BPS,
   DUFFEL_ORDER_FEE_CENTS,
@@ -33,12 +32,6 @@ export const bookingCostCents = (fareCents: number) =>
   fareCents +
   DUFFEL_ORDER_FEE_CENTS +
   Math.ceil((fareCents * DUFFEL_MANAGED_CONTENT_FEE_BPS) / BPS_SCALE);
-
-export const bookingChargeCents = (fareCents: number) =>
-  Math.round(
-    (bookingCostCents(fareCents) * (BPS_SCALE + BOOKING_MARKUP_BPS)) /
-      BPS_SCALE,
-  );
 
 export const describeDuffelError = (error: DuffelApiError) =>
   error.errors.map(({ message }) => message).join("; ") || error.message;
@@ -84,7 +77,7 @@ export const summarizeOffer = (offer: Offer): OfferSummary => ({
   airline: offer.owner.name,
   totalAmount: offer.total_amount,
   currency: offer.total_currency,
-  estimatedBookingChargeCents: bookingChargeCents(toCents(offer.total_amount)),
+  estimatedBookingChargeCents: bookingCostCents(toCents(offer.total_amount)),
   expiresAt: offer.expires_at,
   slices: offer.slices.map(summarizeSlice),
   includedBags: includedBags(offer),

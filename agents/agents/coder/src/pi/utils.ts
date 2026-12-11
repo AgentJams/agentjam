@@ -1,3 +1,4 @@
+import { computeTokenCostCents, MODEL_COSTS } from "@agentjam/lib-costs";
 import { REPO_DIRECTORY } from "../sandbox/constants.js";
 import {
   COMMAND_TOKEN_PATTERN,
@@ -20,6 +21,8 @@ import type {
   PiEvent,
   PiJob,
   PiMessage,
+  PiUsage,
+  SupportedModel,
   ToolActivity,
   ToolProgress,
 } from "./types.js";
@@ -292,6 +295,21 @@ export const reduceGateBudget = (
   ceilingMs: Math.max(0, gate.ceilingMs - usedMs),
   maxCents: Math.max(0, gate.maxCents - spentCents),
 });
+
+export const computePiCostCents = (model: SupportedModel, usage: PiUsage) => {
+  const { input, output, cacheRead = 0, cacheWrite = 0 } = usage;
+
+  if (!MODEL_COSTS.has(model) || input === undefined || output === undefined) {
+    return usage.cost.total * 100;
+  }
+
+  return computeTokenCostCents(model, {
+    inputTokens: input + cacheRead + cacheWrite,
+    cachedInputTokens: cacheRead,
+    cacheWriteTokens: cacheWrite,
+    outputTokens: output,
+  });
+};
 
 export const messageText = ({ content }: PiMessage) =>
   typeof content === "string"

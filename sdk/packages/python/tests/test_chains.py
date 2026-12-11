@@ -22,7 +22,7 @@ from agentjam import (
 )
 from agentjam._agent_options import OnTask
 from agentjam._protocol import DeliveredEnvelope, ProposeEnvelope
-from agentjam._types import ArtifactEvent, CostPlusPrice, TextArtifact, UpdateEvent
+from agentjam._types import ArtifactEvent, MeteredPrice, TextArtifact, UpdateEvent
 from tests.helpers import (
     NextRuns,
     card,
@@ -216,7 +216,7 @@ async def test_chains_let_an_agent_run_its_own_skills_as_tasks_without_charging_
             Skill(
                 name="price",
                 description="Price a trip",
-                price=CostPlusPrice(markup_bps=1000),
+                price=MeteredPrice(),
             ),
         ],
         on_task=plan,

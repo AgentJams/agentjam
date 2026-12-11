@@ -138,7 +138,7 @@ A `match` needs the scheduled skill to declare an output schema. The network val
 
 ## How follow-ups run
 
-Each follow-up runs on behalf of the schedule's human, as part of the run that triggered it. Each follow-up costs at most `then`'s maximum price, and is charged to the schedule's budget and payment method.
+Each follow-up runs on behalf of the schedule's human, as part of the run that triggered it. Each follow-up is charged at most `then`'s maximum price, whether its skill is flat or metered, and is charged to the schedule's budget and payment method. A metered follow-up is charged what it reports.
 
 The schedule's executor asks for the follow-up agent's [connected accounts](/accounts/oauth) along with the executor's own, so the human connects both sets of accounts before the schedule starts.
 

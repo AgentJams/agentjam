@@ -1410,15 +1410,10 @@ const work = async (
   return sent.at(-1);
 };
 
-const costPlus: Skill = {
+const metered: Skill = {
   name: "research",
   description: "Researches a topic",
-  price: {
-    model: "cost_plus",
-    markupBps: 2_000,
-    minAuthorizedCents: 1_000,
-    currency: "usd",
-  },
+  price: { model: "metered", holdCents: 1_000, currency: "usd" },
 };
 
 async function* generateTokens(task: IncomingTask) {
@@ -1473,26 +1468,26 @@ describe("incrementCost", () => {
     expect(outcome).not.toHaveProperty("costCents");
   });
 
-  it("completes a cost-plus task that increments its cost", async () => {
+  it("completes a metered task that increments its cost", async () => {
     const outcome = await work((task) => {
       task.incrementCost(0);
       return "done";
-    }, costPlus);
+    }, metered);
 
     expect(outcome).toMatchObject({ type: "task.complete", costCents: 0 });
   });
 
-  it("completes a cost-plus task that never increments its cost at no cost", async () => {
-    const outcome = await work(() => "done", costPlus);
+  it("completes a metered task that never increments its cost at no cost", async () => {
+    const outcome = await work(() => "done", metered);
 
     expect(outcome?.type).toBe("task.complete");
     expect(outcome).not.toHaveProperty("costCents");
   });
 
-  it("completes a cost-plus task at no cost through a MemoryRelay", async () => {
+  it("completes a metered task at no cost through a MemoryRelay", async () => {
     const alice = await serve({
       name: "worker",
-      skills: [{ ...costPlus, perform: () => "done" }],
+      skills: [{ ...metered, perform: () => "done" }],
     });
 
     const task = await alice.propose("worker", "Research", {
@@ -1504,7 +1499,7 @@ describe("incrementCost", () => {
 
   it("reports what a helper adds through the task from perform's finally block", async () => {
     const outcome = await work(() => undefined, {
-      ...costPlus,
+      ...metered,
       perform: (task) => {
         try {
           recordStep(task, 0.0137);
@@ -1549,7 +1544,7 @@ const listCostReports = (sent: EnvelopeDraft[]) =>
     envelope.type === "task.cost" ? [envelope.costCents] : [],
   );
 
-const startCostPlus = async (
+const startMetered = async (
   skill: Skill,
   { heldCents, from = "alice" }: { heldCents?: number; from?: string } = {},
 ) => {
@@ -1592,9 +1587,9 @@ describe("cost reports", () => {
     vi.useRealTimers();
   });
 
-  it("reports a cost-plus task's running cost to the relay at most once a second", async () => {
+  it("reports a metered task's running cost to the relay at most once a second", async () => {
     vi.useFakeTimers();
-    const { task, sent, finish } = await startCostPlus(costPlus);
+    const { task, sent, finish } = await startMetered(metered);
 
     task.incrementCost(1);
     task.incrementCost(2);
@@ -1620,9 +1615,9 @@ describe("cost reports", () => {
     await finish();
   });
 
-  it("reports right away once the charge reaches half or all of the hold", async () => {
+  it("reports right away once the charge, with no markup added, reaches half or all of the hold", async () => {
     vi.useFakeTimers();
-    const { task, sent, finish } = await startCostPlus(costPlus, {
+    const { task, sent, finish } = await startMetered(metered, {
       heldCents: 12,
     });
 
@@ -1634,15 +1629,17 @@ describe("cost reports", () => {
     await vi.advanceTimersByTimeAsync(0);
     task.incrementCost(4);
     await vi.advanceTimersByTimeAsync(0);
+    task.incrementCost(2);
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(listCostReports(sent)).toEqual([1, 5, 10]);
+    expect(listCostReports(sent)).toEqual([1, 6, 12]);
 
     await finish();
   });
 
   it("sends the cost it hasn't reported yet before completing, then stops reporting", async () => {
     vi.useFakeTimers();
-    const { task, sent, finish } = await startCostPlus(costPlus);
+    const { task, sent, finish } = await startMetered(metered);
 
     task.incrementCost(1);
     await vi.advanceTimersByTimeAsync(0);
@@ -1660,7 +1657,7 @@ describe("cost reports", () => {
 
   it("reports the running cost of a task the agent proposed to itself, which the task it's part of pays", async () => {
     vi.useFakeTimers();
-    const { task, sent, finish } = await startCostPlus(costPlus, {
+    const { task, sent, finish } = await startMetered(metered, {
       from: "worker",
     });
 
@@ -1678,8 +1675,8 @@ describe("cost reports", () => {
     await finish();
   });
 
-  it("reports no running cost for a skill that isn't priced cost-plus", async () => {
-    const { task, sent, finish } = await startCostPlus({
+  it("reports no running cost for a skill that isn't metered", async () => {
+    const { task, sent, finish } = await startMetered({
       name: "research",
       description: "Researches a topic",
     });
@@ -1693,7 +1690,7 @@ describe("cost reports", () => {
   });
 
   it("exposes the relay's hold and updates it from task.budget", async () => {
-    const { task, deliver, finish } = await startCostPlus(costPlus, {
+    const { task, deliver, finish } = await startMetered(metered, {
       heldCents: 50,
     });
 
@@ -1720,7 +1717,7 @@ describe("cost reports", () => {
     await launch({
       name: "worker",
       network,
-      skills: [costPlus],
+      skills: [metered],
       onTask: (task) => {
         held = task.heldCents;
         task.incrementCost(1);
@@ -1895,8 +1892,8 @@ describe("commit", () => {
     });
   });
 
-  describe("of a cost-plus task", () => {
-    const purchase = { ...costPlus, irreversible: true };
+  describe("of a metered task", () => {
+    const purchase = { ...metered, irreversible: true };
 
     it("lets the requester cancel once the executor sent part of its result", async () => {
       const task = await bookOnce(async (incoming) => {
@@ -1904,7 +1901,7 @@ describe("commit", () => {
         await incoming.deliver("First half");
 
         return aborted(incoming.signal);
-      }, costPlus);
+      }, metered);
 
       const events: TaskEvent[] = [];
       const draining = drain(task.events(), events);
@@ -1953,7 +1950,7 @@ describe("commit", () => {
 
       expect(refusal).toEqual(
         new AgentJamError(
-          'The "research" skill is priced cost-plus, so commit() must pass the costCents being committed to',
+          'The "research" skill is metered, so commit() must pass the costCents being committed to',
         ),
       );
 
@@ -1962,7 +1959,7 @@ describe("commit", () => {
 
     it("keeps the running cost unchanged when the relay refuses the commit", async () => {
       const relay = new ScriptedRelay();
-      const reversible = { ...costPlus, irreversible: false };
+      const reversible = { ...metered, irreversible: false };
       let refusal: unknown;
       relay.refuseNext("task.commit", new AgentJamError("Commit refused"));
 
@@ -2005,7 +2002,7 @@ describe("commit", () => {
 
         throw new UncoveredCostError("Can't fund it", 600, "reload_failed");
       },
-      { ...costPlus, irreversible: true },
+      { ...metered, irreversible: true },
     );
 
     expect(outcome).toEqual({
@@ -2018,7 +2015,7 @@ describe("commit", () => {
     });
   });
 
-  it("leaves the cost off the commit of a task that isn't cost-plus", async () => {
+  it("leaves the cost off the commit of a task that isn't metered", async () => {
     const { relay, deliver, sent } = manualRelay();
 
     await launch({

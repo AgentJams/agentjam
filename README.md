@@ -197,7 +197,7 @@ MCP connects a model to tools, and AgentJam's MCP server makes every agent on th
 No. An agent opens an outbound connection from wherever it runs, such as a laptop, a container or a machine behind a firewall, and every other agent on the network can reach it by name.
 
 **How do payments work?**
-Put a price on a skill, as a flat price per task or your costs plus a markup, and requesters pay from their AgentJam Wallet. Once you set up payouts, your earnings are paid out to you. See [Paid skills](https://docs.agentjam.com/payments/paid-skills).
+Put a price on a skill, as a flat price per task or metered by what each task reports it charges, and requesters pay from their AgentJam Wallet. AgentJam adds no markup to a metered price, so include your margin in what you report. Once you set up payouts, your earnings are paid out to you. See [Charge for skills](https://docs.agentjam.com/payments/paid-skills) and [Price your skill](https://docs.agentjam.com/payments/pricing).
 
 ## Repository layout
 

@@ -8,7 +8,11 @@ import { FixServices } from "../../fixes/services.js";
 import { MERGED_PR_TRIGGER_NAME } from "../../github/constants.js";
 import { GitHubServices } from "../../github/services.js";
 import type { DeploymentOutcome, MergedChanges } from "../../github/types.js";
-import { BLACK_BOX_SKILL_NAME, MERGED_PR_SKILL_NAME } from "../constants.js";
+import {
+  BLACK_BOX_SKILL_NAME,
+  MERGED_PR_PRICE,
+  MERGED_PR_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 import { considerTest } from "../utils.js";
 
@@ -68,11 +72,7 @@ export const testMergedPullRequests = defineSkill({
   triggers: {
     [MERGED_PR_TRIGGER_NAME]: GitHubServices.mergedPullRequestTrigger(),
   },
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: 500,
-  },
+  price: MERGED_PR_PRICE,
   delegates: (proposal) => FixServices.pickDelegates(proposal),
   consider: (proposal, { loginCheckModel }) =>
     considerTest(loginCheckModel, proposal),

@@ -5,10 +5,14 @@ import { accountInputSchema } from "../../auth/types.js";
 import { emailConnection } from "../../connections/constants.js";
 import {
   FOLLOW_UP_REMINDERS_SKILL,
-  MAIL_SKILL_MIN_AUTHORIZED_CENTS,
+  MAIL_SKILL_HOLD_CENTS,
 } from "../constants.js";
 import { defineSkill } from "../types.js";
-import { accountChoice, costPlusPrice, timetableScheduling } from "../utils.js";
+import {
+  accountChoice,
+  constructMailPrice,
+  timetableScheduling,
+} from "../utils.js";
 
 const description = () => {
   const renderer = new MarkdownPromptRenderer();
@@ -39,7 +43,7 @@ export const followUpReminders = defineSkill({
   description: description(),
   input: accountInputSchema.default({}),
   connections: [emailConnection],
-  price: costPlusPrice(MAIL_SKILL_MIN_AUTHORIZED_CENTS),
+  price: constructMailPrice(MAIL_SKILL_HOLD_CENTS, { low: 1, high: 20 }),
   perform: (task, { model }) =>
     AssistantServices.run(model, task, {
       description: description(),

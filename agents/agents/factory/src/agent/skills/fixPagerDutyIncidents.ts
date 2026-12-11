@@ -8,7 +8,7 @@ import { errorFixInputSchema } from "../../errors/types.js";
 import { PagerDutyServices } from "../../pagerduty/services.js";
 import {
   FIX_PAGERDUTY_INCIDENTS_SKILL_NAME,
-  SKILL_PRICE,
+  INCIDENT_PRICE,
 } from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
@@ -72,7 +72,7 @@ export const fixPagerDutyIncidents = defineSkill({
   triggers: {
     [ERROR_REPORTED_TRIGGER_NAME]: PagerDutyServices.incidentTrigger(),
   },
-  price: SKILL_PRICE,
+  price: INCIDENT_PRICE,
   delegates: (proposal) => pickErrorFixDelegates(proposal),
   consider: () =>
     PagerDutyServices.receivesWebhooks()

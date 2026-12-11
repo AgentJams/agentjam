@@ -8,8 +8,8 @@ import type { Study } from "../../runs/types.js";
 import {
   IMPLEMENT_CHANGE_SKILL_NAME,
   PLAN_ARTIFACT_KEY,
+  PLAN_CHANGE_PRICE,
   PLAN_CHANGE_SKILL_NAME,
-  SKILL_PRICE,
 } from "../constants.js";
 import { studyInputSchema } from "../types.js";
 import {
@@ -62,7 +62,7 @@ const description = () => {
 export const planChange = defineSkill({
   name: PLAN_CHANGE_SKILL_NAME,
   description: description(),
-  price: SKILL_PRICE,
+  price: PLAN_CHANGE_PRICE,
   connections: [githubOAuth],
   input: planChangeInputSchema,
   output: planFileSchema,

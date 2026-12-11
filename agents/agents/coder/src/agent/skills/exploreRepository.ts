@@ -12,11 +12,11 @@ import {
 } from "../../task/constants.js";
 import {
   ANSWER_ARTIFACT_KEY,
+  EXPLORE_REPOSITORY_PRICE,
   EXPLORE_REPOSITORY_SKILL_NAME,
   INVESTIGATE_SKILL_NAME,
   RECORDING_ARTIFACT_KEY_PREFIX,
   SCREENSHOT_ARTIFACT_KEY_PREFIX,
-  SKILL_PRICE,
 } from "../constants.js";
 import { studyInputSchema } from "../types.js";
 import {
@@ -71,7 +71,7 @@ const description = () => {
 export const exploreRepository = defineSkill({
   name: EXPLORE_REPOSITORY_SKILL_NAME,
   description: description(),
-  price: SKILL_PRICE,
+  price: EXPLORE_REPOSITORY_PRICE,
   connections: [githubOAuth],
   input: exploreRepositoryInputSchema,
   resumable: true,

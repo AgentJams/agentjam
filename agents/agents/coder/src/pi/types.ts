@@ -16,7 +16,12 @@ export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 
 export type ModelProvider = "openai" | "anthropic" | "google";
 
+// Invariant: `input` excludes the cached tokens counted in `cacheRead` and `cacheWrite`.
 export interface PiUsage {
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
   cost: { total: number };
 }
 

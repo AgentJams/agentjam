@@ -14,10 +14,9 @@ import {
 } from "../../style/constants.js";
 import {
   DEFAULT_DURATION_SECONDS,
-  EXPLAINER_MIN_AUTHORIZED_CENTS,
+  EXPLAINER_PRICE,
   EXPLAINER_SKILL,
   MAKE_SKILL,
-  MARKUP_BPS,
   MAX_DURATION_SECONDS,
   MAX_TOPIC_CHARS,
   MIN_DURATION_SECONDS,
@@ -118,12 +117,7 @@ export const explainerVideo = defineSkill({
   description: description(),
   input: explainerInputSchema,
   runsAs: ["oneOff"],
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: EXPLAINER_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: EXPLAINER_PRICE,
   perform: async (task, { modelsFor }) => {
     const { checkpoints, model, ...brief } = task.input;
 

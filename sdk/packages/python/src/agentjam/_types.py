@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     Generic,
     Literal,
@@ -13,6 +14,7 @@ from typing import (
 
 import httpx
 from pydantic import (
+    BeforeValidator,
     Field,
     SerializerFunctionWrapHandler,
     TypeAdapter,
@@ -96,20 +98,71 @@ class FlatPrice(WireModel):
     """The currency the price is in."""
 
 
-class CostPlusPrice(WireModel):
-    """Charges the cost the executor reports plus `markup_bps`, holding `min_authorized_cents` up front."""
+class PriceRate(WireModel):
+    """A row of a metered skill's rate card, such as 2 cents per page scraped."""
 
-    model: Literal["cost_plus"] = "cost_plus"
-    markup_bps: int | float
-    """The markup on the reported cost, in basis points (1/100 of a percent)."""
-    min_authorized_cents: int | float | None = None
-    """What a task holds from the requester up front, in cents, before its cost grows the hold. Defaults to 50."""
+    item: str
+    """What's charged for, in 1 to 60 characters, such as "Page scraped"."""
+    unit: str
+    """What it's charged per, in 1 to 40 characters, such as "page"."""
+    cents: int | float
+    """What each unit charges, in cents, which may be a fraction of a cent."""
+
+
+class TypicalCents(WireModel):
+    """What a metered skill's task typically charges, in cents, where `low` is at least 0 and at most `high`."""
+
+    low: int | float
+    high: int | float
+
+
+class MeteredPrice(WireModel):
+    """Charges what the executor reports with `increment_cost()`, its own margin included, with nothing added by the
+    network, holding `hold_cents` up front and more as the charge grows."""
+
+    model: Literal["metered"] = "metered"
     currency: Literal["usd"] = "usd"
     """The currency the price is in."""
+    hold_cents: int | float | None = None
+    """What a task holds from the requester up front, in cents, before its charge grows the hold. Defaults to 50."""
+    rates: list[PriceRate] | None = None
+    """The rate card requesters see, at most 12 rows."""
+    typical_cents: TypicalCents | None = None
+    """What a task typically charges, shown to requesters."""
+    note: str | None = None
+    """How the skill prices its tasks in words, shown to requesters, in at most 500 characters."""
 
 
-Price: TypeAlias = FlatPrice | CostPlusPrice
+class ObservedCharge(WireModel):
+    """What a metered skill's recent tasks charged, as the network observed it. Agents never set it."""
+
+    p50_cents: int | float
+    """The median charge, in cents."""
+    p90_cents: int | float
+    """The charge 90% of tasks stayed within, in cents."""
+    runs: int
+    """How many tasks the figures cover."""
+    since: str
+    """When the network started observing them, as an ISO 8601 timestamp."""
+
+
+Price: TypeAlias = FlatPrice | MeteredPrice
 """What a skill charges per task. Amounts in cents may be fractions of a cent."""
+
+PRICE_MODELS = frozenset(
+    price.model_fields["model"].default for price in (FlatPrice, MeteredPrice)
+)
+
+
+def _drop_unknown_price(value: Any) -> Any:
+    is_unknown = isinstance(value, Mapping) and value.get("model") not in PRICE_MODELS
+    return None if is_unknown else value
+
+
+ReadPrice: TypeAlias = Annotated[
+    Price | None, BeforeValidator(_drop_unknown_price), Field(discriminator="model")
+]
+"""A price read from the network, which reads as None when its model is one this SDK doesn't know."""
 
 
 class Account(WireModel):
@@ -504,7 +557,7 @@ class SkillCard(WireModel):
     """Who can propose the skill, or None for any agent."""
     attachments: AttachmentRequirements | None = None
     """The files every proposal of the skill must include."""
-    price: Price | None = Field(default=None, discriminator="model")
+    price: ReadPrice = None
     irreversible: bool | None = None
     revisions: int | None = None
     resumable: bool | None = None
@@ -518,6 +571,8 @@ class SkillCard(WireModel):
     """The JSON Schema the `input` of the skill's tasks must match."""
     output_schema: JsonSchema | None = None
     """The JSON Schema the output of the skill's tasks matches."""
+    observed: ObservedCharge | None = None
+    """What a metered skill's recent tasks charged, which the network sets on the cards `find()` returns."""
 
 
 class AgentRating(WireModel):

@@ -1,10 +1,13 @@
+import type { Price, PriceRate } from "@agentjam/sdk";
 import type { LanguageModel, LanguageModelUsage } from "ai";
 import {
   E2B_GIB_SECOND_COST_CENTS,
   E2B_VCPU_SECOND_COST_CENTS,
   MODEL_COSTS,
+  RATE_CENTS_SCALE,
+  TOKEN_RATE_UNIT,
 } from "./constants.js";
-import type { TokenRates } from "./types.js";
+import type { MeteredTerms, TokenCounts, TokenRates } from "./types.js";
 
 const modelCostMetadata = (model: LanguageModel) => {
   const modelId =
@@ -24,19 +27,6 @@ const blendedRate = ({
   outputPerMillionTokensCost,
 }: TokenRates) => inputPerMillionTokensCost + outputPerMillionTokensCost;
 
-/**
- * Computes the cost of one model request's token usage, pricing the input tokens read from the provider's
- * prompt cache, those written to it, and the rest each at their own rate, at the long-context rates when
- * its prompt is over the model's long-context threshold.
- *
- * Precondition: the model is listed in `MODEL_COSTS`, its provider reports input, cached input, and output
- * tokens, and `usage` is a single request's, such as a step's, since long-context rates apply per request.
- *
- * @param model The model that consumed the tokens, either as a gateway id (e.g. "openai/gpt-6-luna") or a provider model.
- * @param usage The token usage reported by the model.
- * @return The cost in cents, which may be fractional.
- * @throws {Error} If the model isn't supported or its provider doesn't report token usage.
- */
 export const computeUsageCostCents = (
   model: LanguageModel,
   usage: LanguageModelUsage,
@@ -49,6 +39,23 @@ export const computeUsageCostCents = (
     throw new Error("Unsupported provider: provider must report token usage");
   }
 
+  return computeTokenCostCents(model, {
+    inputTokens: usage.inputTokens,
+    cachedInputTokens: usage.inputTokenDetails.cacheReadTokens,
+    cacheWriteTokens: usage.inputTokenDetails.cacheWriteTokens ?? 0,
+    outputTokens: usage.outputTokens,
+  });
+};
+
+export const computeTokenCostCents = (
+  model: LanguageModel,
+  {
+    inputTokens,
+    cachedInputTokens,
+    cacheWriteTokens,
+    outputTokens,
+  }: TokenCounts,
+) => {
   const { longContext, ...shortContext } = modelCostMetadata(model);
 
   const {
@@ -57,22 +64,18 @@ export const computeUsageCostCents = (
     cachedInputPerMillionTokensCost,
     outputPerMillionTokensCost,
   } =
-    longContext !== undefined &&
-    usage.inputTokens > longContext.aboveInputTokens
+    longContext !== undefined && inputTokens > longContext.aboveInputTokens
       ? longContext
       : shortContext;
 
-  const cachedInputTokens = usage.inputTokenDetails.cacheReadTokens;
-  const cacheWriteTokens = usage.inputTokenDetails.cacheWriteTokens ?? 0;
-
   const uncachedInputTokens =
-    usage.inputTokens - cachedInputTokens - cacheWriteTokens;
+    inputTokens - cachedInputTokens - cacheWriteTokens;
 
   const costDollars =
     (uncachedInputTokens * inputPerMillionTokensCost +
       cacheWriteTokens * cacheWriteInputPerMillionTokensCost +
       cachedInputTokens * cachedInputPerMillionTokensCost +
-      usage.outputTokens * outputPerMillionTokensCost) /
+      outputTokens * outputPerMillionTokensCost) /
     1_000_000;
 
   return costDollars * 100;
@@ -89,3 +92,56 @@ export const sandboxCostCents = (
 ) =>
   seconds *
   (vcpus * E2B_VCPU_SECOND_COST_CENTS + memoryGiB * E2B_GIB_SECOND_COST_CENTS);
+
+const roundRateCents = (cents: number) =>
+  Math.round(cents * RATE_CENTS_SCALE) / RATE_CENTS_SCALE;
+
+const constructTokenRate = (item: string, dollarsPerMillion: number) => ({
+  item,
+  unit: TOKEN_RATE_UNIT,
+  cents: roundRateCents(dollarsPerMillion * 100),
+});
+
+export const constructMeteredPrice = (terms: MeteredTerms): Price => ({
+  model: "metered",
+  currency: "usd",
+  ...terms,
+});
+
+export const constructModelRates = (model: string): PriceRate[] => {
+  const {
+    inputPerMillionTokensCost,
+    cacheWriteInputPerMillionTokensCost,
+    cachedInputPerMillionTokensCost,
+    outputPerMillionTokensCost,
+  } = modelCostMetadata(model);
+
+  const cacheWriteRates =
+    cacheWriteInputPerMillionTokensCost === inputPerMillionTokensCost
+      ? []
+      : [
+          constructTokenRate(
+            `${model} cache writes`,
+            cacheWriteInputPerMillionTokensCost,
+          ),
+        ];
+
+  return [
+    constructTokenRate(`${model} input`, inputPerMillionTokensCost),
+    constructTokenRate(
+      `${model} cached input`,
+      cachedInputPerMillionTokensCost,
+    ),
+    ...cacheWriteRates,
+    constructTokenRate(`${model} output`, outputPerMillionTokensCost),
+  ];
+};
+
+export const constructSandboxRate = (
+  vcpus: number,
+  memoryGiB: number,
+): PriceRate => ({
+  item: `Sandbox, ${vcpus} vCPU and ${memoryGiB} GiB`,
+  unit: "minute",
+  cents: roundRateCents(sandboxCostCents(60, vcpus, memoryGiB)),
+});

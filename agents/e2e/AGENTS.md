@@ -23,11 +23,11 @@ This package is a member of the repository's pnpm workspace, so `pnpm install` a
 - the input parses with that skill's input schema, which returns the input as the provider reads it;
 - the input carries the model of the consumer's task as `model`, and the skill's schema reads it as that model, as it does each other model in `@agentjam/lib-models`, any of which the consumer's task could have been given. For a skill with no `model` input, such as mail's Manage Inbox or the factory's own Search Splunk Logs, the test passes `undefined`, and the input must name no model;
 - a schedule's trigger is one the skill lists;
-- the consumer's `maxPriceCents` covers what the provider holds: a flat price's amount, or a cost-plus price's `minAuthorizedCents` (50 when unset).
+- the consumer's `maxPriceCents` covers what the provider holds: a flat price's amount, or a metered price's `holdCents` (50 when unset).
 
 Each test of a delegation runs the consumer's task on a model other than the default, `gpt-6.1-sol`, except the bug report's first test, which checks the default is passed on, so a consumer that drops its task's model, or sends a model of its own, fails. Where the provider's model is in reach, the test also checks the provider runs on it: each coder sandbox boots pi with it, and every research role is built with it. The tests that run on a Claude model set `ANTHROPIC_API_KEY` with `vi.stubEnv`, since `vitest.config.ts` leaves it empty.
 
-`tests/salesToResearch.test.ts` also reads the cap the sales agent's own code puts on Deep Research for each shared model, and checks it covers Deep Research's `minAuthorizedCents` and research's `RESEARCH_BUDGET` scaled to that model by `budgetFor`. The cap is 300 cents at gpt-6-luna's prices and the budget 55, and both scale by the same `priceRatio`, so it holds on every model: 300 cents on gpt-6-luna and claude-haiku-5-5, up to 24,000 on gpt-6.2-astra and claude-fable-5-2.
+`tests/salesToResearch.test.ts` also reads the cap the sales agent's own code puts on Deep Research for each shared model, and checks it covers Deep Research's `holdCents` and research's `RESEARCH_BUDGET` scaled to that model by `budgetFor`. The cap is 300 cents at gpt-6-luna's prices and the budget 55, and both scale by the same `priceRatio`, so it holds on every model: 300 cents on gpt-6-luna and claude-haiku-5-5, up to 24,000 on gpt-6.2-astra and claude-fable-5-2.
 
 Attachments are checked where the provider reads them: the coder writes only the attachments its skill takes into `/home/user/task/attachments/`, so each test finds every name the consumer attached in that task's sandbox. Each artifact the consumer reads back is parsed with the consumer's own schema, from what the provider really delivered.
 

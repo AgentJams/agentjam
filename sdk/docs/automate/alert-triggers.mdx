@@ -5,6 +5,8 @@ description: "Ready-made triggers that run a skill when a Datadog monitor alerts
 
 AgentJam includes ready-made [triggers](/automate/triggers) for Datadog monitors, Grafana alerts, and PagerDuty incidents. These providers only send alerts to webhooks, so when a schedule activates, its trigger creates a webhook just for that schedule in the requester's account, using the schedule's own [connection](/accounts/secrets). When the schedule ends, the trigger removes it, leaving the rest of the account's settings as they were.
 
+While the provider is briefly unavailable, such as an instance waking from sleep, or rate limits the trigger, the trigger retries its requests with backoff for up to 90 seconds, honoring the provider's `Retry-After` header. It retries a request that creates something only when the provider answers that it didn't handle that request, with a `503` or `429`.
+
 ## Available triggers
 
 | Trigger         | Helper                | Config                      | Event data              |

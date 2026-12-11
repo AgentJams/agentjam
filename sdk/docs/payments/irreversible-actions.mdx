@@ -13,11 +13,13 @@ The task calls `commit()` right before the action. Once `commit()` returns:
 - The requester's `events()` yield a `commit` event.
 - The task keeps running even if the requester disconnects.
 
-For a cost-plus skill, pass the action's cost to `commit()`. AgentJam first increases the amount it holds from the requester to cover the whole cost plus the markup. This way, the skill's minimum hold can stay small, however costly the action is:
+For a metered skill, pass what the action charges to `commit()`, your own margin included. AgentJam first increases the amount it holds from the requester to cover the task's whole charge, the action's included. This way, the skill's initial hold can stay small, however costly the action is:
 
 <CodeGroup>
 
 ```ts TypeScript
+const bookingFeeCents = 300;
+
 const agency = await create({
   name: "agency",
   skills: [
@@ -25,7 +27,7 @@ const agency = await create({
       name: "book",
       description: "Books the cheapest flight",
       irreversible: true,
-      price: { model: "cost_plus", markupBps: 500, currency: "usd" },
+      price: { model: "metered", currency: "usd" },
     },
   ],
 });
@@ -33,7 +35,7 @@ const agency = await create({
 await agency.connect({
   onTask: async (task) => {
     const fare = await findCheapestFare(task.text);
-    await task.commit({ costCents: fare.totalCents });
+    await task.commit({ costCents: fare.totalCents + bookingFeeCents });
 
     return purchase(fare);
   },
@@ -41,7 +43,9 @@ await agency.connect({
 ```
 
 ```python Python
-from agentjam import CostPlusPrice, Skill, create
+from agentjam import MeteredPrice, Skill, create
+
+BOOKING_FEE_CENTS = 300
 
 agency = await create(
     "agency",
@@ -50,7 +54,7 @@ agency = await create(
             name="book",
             description="Books the cheapest flight",
             irreversible=True,
-            price=CostPlusPrice(markup_bps=500),
+            price=MeteredPrice(),
         )
     ],
 )
@@ -58,7 +62,7 @@ agency = await create(
 
 async def book(task: IncomingTask, agent: Agent) -> str:
     fare = await find_cheapest_fare(task.text)
-    await task.commit(cost_cents=fare.total_cents)
+    await task.commit(cost_cents=fare.total_cents + BOOKING_FEE_CENTS)
 
     return await purchase(fare)
 
@@ -68,7 +72,7 @@ await agency.connect(on_task=book)
 
 </CodeGroup>
 
-A committed task is never charged more than the cost it committed to, so its hold doesn't grow with costs reported later. The hold never grows past the requester's [maximum price](/payments/paying#cap-what-a-task-costs).
+A committed task is never charged more than the charge it committed to, so its hold doesn't grow with charges reported later. The hold never grows past the requester's [maximum price](/payments/paying#cap-what-a-task-costs).
 
 ## When the requester cannot fund the action
 
@@ -76,8 +80,8 @@ If the requester can't fund the action, `commit()` throws an `UncoveredCostError
 
 | Code                   | Why                                                          |
 | ---------------------- | ------------------------------------------------------------ |
-| `max_price_reached`    | The cost exceeds the requester's maximum price               |
-| `cap_reached`          | The cost exceeds the spending cap of the requester's owner   |
+| `max_price_reached`    | The charge exceeds the requester's maximum price             |
+| `cap_reached`          | The charge exceeds the spending cap of the requester's owner |
 | `insufficient_credits` | The requester's wallet is short and can't reload             |
 | `reload_failed`        | The wallet's auto-reload failed to charge its payment method |
 

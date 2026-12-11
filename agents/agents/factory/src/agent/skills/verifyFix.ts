@@ -3,7 +3,7 @@ import { githubOAuth } from "../../connections/constants.js";
 import { LogServices } from "../../logs/services.js";
 import { VerificationServices } from "../../verification/services.js";
 import { verifyFixInputSchema } from "../../verification/types.js";
-import { SKILL_PRICE, VERIFY_FIX_SKILL_NAME } from "../constants.js";
+import { VERIFY_FIX_PRICE, VERIFY_FIX_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 
 const description = () => {
@@ -60,7 +60,7 @@ export const verifyFix = defineSkill({
   description: description(),
   input: verifyFixInputSchema,
   connections: [githubOAuth],
-  price: SKILL_PRICE,
+  price: VERIFY_FIX_PRICE,
   delegates: ({ input }) => LogServices.searchDelegates(input.logs),
   perform: (task, { agent }) =>
     VerificationServices.verifyFixes(task, agent, task.input),

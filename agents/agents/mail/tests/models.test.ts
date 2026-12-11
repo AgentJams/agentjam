@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { MARKUP_BPS } from "../src/agent/constants.js";
+import { MAIL_PRICE_NOTE } from "../src/agent/constants.js";
 import { AgentServices } from "../src/agent/services.js";
 import { readModelSetting } from "../src/agent/utils.js";
 
@@ -44,12 +44,16 @@ describe("readModelSetting", () => {
 });
 
 describe("profile", () => {
-  it("prices every skill at cost plus the markup", () => {
+  it("meters every skill at raw cost, with a typical range and the pricing note", () => {
     const skills = AgentServices.profile().skills ?? [];
 
     expect(skills.map(({ price }) => price)).toEqual(
       Array(skills.length).fill(
-        expect.objectContaining({ model: "cost_plus", markupBps: MARKUP_BPS }),
+        expect.objectContaining({
+          model: "metered",
+          typicalCents: expect.any(Object),
+          note: MAIL_PRICE_NOTE,
+        }),
       ),
     );
   });

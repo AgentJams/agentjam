@@ -28,6 +28,7 @@ import { isSameRepository, shortSha } from "../../triggers/utils.js";
 import {
   ACCEPTANCE_ARTIFACT_KEY,
   BRANCH_PREFIX,
+  IMPLEMENT_CHANGE_PRICE,
   IMPLEMENT_CHANGE_SKILL_NAME,
   INVESTIGATE_SKILL_NAME,
   MAINTAIN_REPOSITORY_SKILL_NAME,
@@ -38,7 +39,6 @@ import {
   PULL_REQUEST_INFO_ARTIFACT_KEY,
   PULL_REQUEST_SKILL_NAMES,
   PULL_REQUESTS_INFO_ARTIFACT_KEY,
-  SKILL_PRICE,
   TASK_ID_PATTERN,
 } from "../constants.js";
 import {
@@ -231,7 +231,7 @@ const description = () => {
 export const implementChange = defineSkill({
   name: IMPLEMENT_CHANGE_SKILL_NAME,
   description: description(),
-  price: SKILL_PRICE,
+  price: IMPLEMENT_CHANGE_PRICE,
   connections: [githubOAuth],
   input: implementChangeInputSchema,
   resumable: true,

@@ -5,7 +5,7 @@ import { AlertServices } from "../../alerts/services.js";
 import { alertFixInputSchema } from "../../alerts/types.js";
 import { CODER_AGENT_NAME } from "../../coder/constants.js";
 import { datadogAlertsConnection } from "../../connections/constants.js";
-import { FIX_DATADOG_ALERTS_SKILL_NAME, SKILL_PRICE } from "../constants.js";
+import { FIX_DATADOG_ALERTS_SKILL_NAME, INCIDENT_PRICE } from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
   alertDedupeDescription,
@@ -76,7 +76,7 @@ export const fixDatadogAlerts = defineSkill({
   triggers: {
     [ALERT_TRIGGERED_TRIGGER_NAME]: AlertServices.datadogAlertTrigger(),
   },
-  price: SKILL_PRICE,
+  price: INCIDENT_PRICE,
   delegates: (proposal) => pickErrorFixDelegates(proposal),
   consider: () =>
     AlertServices.receivesWebhooks("datadog")

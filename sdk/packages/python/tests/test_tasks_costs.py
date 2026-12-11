@@ -35,7 +35,7 @@ from agentjam._protocol import (
 )
 from agentjam._relay.base import Draft
 from agentjam._tasks import incoming
-from agentjam._types import CommitEvent, CostPlusPrice, FlatPrice, TextArtifact
+from agentjam._types import CommitEvent, FlatPrice, MeteredPrice, TextArtifact
 from tests.helpers import (
     ManualRelay,
     card,
@@ -52,16 +52,16 @@ from tests.scripted_relay import ScriptedRelay
 
 OFFER = ProposeEnvelope(id="p", sender="alice", to="worker", text="Go")
 
-COST_PLUS = Skill(
+METERED = Skill(
     name="research",
     description="Researches a topic",
-    price=CostPlusPrice(markup_bps=2_000, min_authorized_cents=1_000),
+    price=MeteredPrice(hold_cents=1_000),
 )
 
 PURCHASE = Skill(
     name="research",
     description="Researches a topic",
-    price=COST_PLUS.price,
+    price=METERED.price,
     irreversible=True,
 )
 
@@ -75,7 +75,7 @@ SUMMARY = Skill(
 
 
 @dataclass
-class CostPlusRun:
+class MeteredRun:
     task: IncomingTask
     relay: ManualRelay
     done: asyncio.Event
@@ -113,9 +113,9 @@ def list_cost_reports(sent: list[Draft]) -> list[float]:
     return [envelope.cost_cents for envelope in sent if isinstance(envelope, CostDraft)]
 
 
-async def start_cost_plus(
+async def start_metered(
     skill: Skill, *, held_cents: float | None = None, sender: str = "alice"
-) -> CostPlusRun:
+) -> MeteredRun:
     """Starts a task of `skill` on a fresh "worker", which runs until the returned run's `finish()`."""
     relay = ManualRelay()
     done = asyncio.Event()
@@ -135,7 +135,7 @@ async def start_cost_plus(
 
     outcome = asyncio.create_task(relay.deliver(offer))
 
-    return CostPlusRun(await started, relay, done, outcome)
+    return MeteredRun(await started, relay, done, outcome)
 
 
 async def book_once(
@@ -184,9 +184,9 @@ async def test_increment_cost_sums_increments_in_fractions_of_a_cent() -> None:
     assert outcome.cost_cents == pytest.approx(0.0179)
 
 
-async def test_memory_relay_completes_a_cost_plus_task_at_no_cost() -> None:
+async def test_memory_relay_completes_a_metered_task_at_no_cost() -> None:
     network = MemoryRelay()
-    research = replace(COST_PLUS, perform=lambda task, ctx: "done")
+    research = replace(METERED, perform=lambda task, ctx: "done")
     await launch("worker", network=network, skills=[research])
     alice = await launch("alice", network=network)
 
@@ -216,7 +216,7 @@ async def test_increment_cost_leaves_the_cost_off_tasks_that_never_increment_it(
     assert outcome.cost_cents is None
 
 
-async def test_increment_cost_completes_a_cost_plus_task_that_increments_its_cost() -> (
+async def test_increment_cost_completes_a_metered_task_that_increments_its_cost() -> (
     None
 ):
     def run(task: IncomingTask, agent: Agent) -> str:
@@ -224,16 +224,16 @@ async def test_increment_cost_completes_a_cost_plus_task_that_increments_its_cos
 
         return "done"
 
-    outcome = await work(run, COST_PLUS)
+    outcome = await work(run, METERED)
 
     assert isinstance(outcome, CompleteEnvelope)
     assert outcome.cost_cents == 0
 
 
-async def test_increment_cost_completes_a_cost_plus_task_that_never_calls_it_at_no_cost() -> (
+async def test_increment_cost_completes_a_metered_task_that_never_calls_it_at_no_cost() -> (
     None
 ):
-    outcome = await work(lambda task, agent: "done", COST_PLUS)
+    outcome = await work(lambda task, agent: "done", METERED)
 
     assert isinstance(outcome, CompleteEnvelope)
     assert outcome.cost_cents is None
@@ -257,7 +257,7 @@ async def test_increment_cost_reports_what_a_helper_adds_from_performs_finally()
         finally:
             record_step(task, 0.0042)
 
-    outcome = await work(lambda task, agent: None, replace(COST_PLUS, perform=perform))
+    outcome = await work(lambda task, agent: None, replace(METERED, perform=perform))
 
     assert isinstance(outcome, CompleteEnvelope)
     assert outcome.cost_cents == pytest.approx(0.0179)
@@ -286,10 +286,10 @@ async def test_increment_cost_refuses_an_increment_that_isnt_a_finite_cost(
     assert outcome.cost_cents == 100
 
 
-async def test_cost_reports_send_a_cost_plus_tasks_running_cost_at_most_once_an_interval(
+async def test_cost_reports_send_a_metered_tasks_running_cost_at_most_once_an_interval(
     short_cost_interval: float,
 ) -> None:
-    run = await start_cost_plus(COST_PLUS)
+    run = await start_metered(METERED)
 
     run.task.increment_cost(1)
     run.task.increment_cost(2)
@@ -311,16 +311,16 @@ async def test_cost_reports_send_a_cost_plus_tasks_running_cost_at_most_once_an_
     await run.finish()
 
 
-async def test_cost_reports_report_right_away_once_the_charge_reaches_half_or_all_of_the_hold() -> (
+async def test_cost_reports_report_right_away_once_the_charge_with_no_markup_reaches_half_or_all_of_the_hold() -> (
     None
 ):
-    run = await start_cost_plus(COST_PLUS, held_cents=12)
+    run = await start_metered(METERED, held_cents=12)
 
-    for cost in [1, 4, 1, 4]:
+    for cost in [1, 4, 1, 4, 2]:
         run.task.increment_cost(cost)
         await flush()
 
-    assert list_cost_reports(run.relay.sent) == [1, 5, 10]
+    assert list_cost_reports(run.relay.sent) == [1, 6, 12]
 
     await run.finish()
 
@@ -328,7 +328,7 @@ async def test_cost_reports_report_right_away_once_the_charge_reaches_half_or_al
 async def test_cost_reports_send_the_unreported_cost_before_completing_then_stop(
     short_cost_interval: float,
 ) -> None:
-    run = await start_cost_plus(COST_PLUS)
+    run = await start_metered(METERED)
 
     run.task.increment_cost(1)
     await flush()
@@ -347,7 +347,7 @@ async def test_cost_reports_send_the_unreported_cost_before_completing_then_stop
 async def test_cost_reports_send_the_running_cost_of_a_task_the_agent_proposed_itself() -> (
     None
 ):
-    run = await start_cost_plus(COST_PLUS, sender="worker")
+    run = await start_metered(METERED, sender="worker")
 
     run.task.increment_cost(3)
     await flush()
@@ -361,12 +361,10 @@ async def test_cost_reports_send_the_running_cost_of_a_task_the_agent_proposed_i
     await run.finish()
 
 
-async def test_cost_reports_send_no_running_cost_for_a_skill_that_isnt_cost_plus() -> (
+async def test_cost_reports_send_no_running_cost_for_a_skill_that_isnt_metered() -> (
     None
 ):
-    run = await start_cost_plus(
-        Skill(name="research", description="Researches a topic")
-    )
+    run = await start_metered(Skill(name="research", description="Researches a topic"))
 
     run.task.increment_cost(5)
     await sleep(0.01)
@@ -380,7 +378,7 @@ async def test_cost_reports_send_no_running_cost_for_a_skill_that_isnt_cost_plus
 async def test_cost_reports_expose_the_relays_hold_and_update_it_from_task_budget() -> (
     None
 ):
-    run = await start_cost_plus(COST_PLUS, held_cents=50)
+    run = await start_metered(METERED, held_cents=50)
 
     assert run.task.held_cents == 50
 
@@ -405,7 +403,7 @@ async def test_cost_reports_leave_the_hold_unset_on_relays_that_dont_hold_funds(
 
         return "done"
 
-    await launch("worker", network=network, skills=[COST_PLUS], on_task=run)
+    await launch("worker", network=network, skills=[METERED], on_task=run)
     alice = await launch("alice", network=network)
     task = await alice.propose("worker", "Go", skill="research")
 
@@ -543,7 +541,7 @@ async def test_commit_cancels_a_flat_priced_task_before_it_sent_any_of_its_resul
         await task.result()
 
 
-async def test_commit_lets_the_requester_cancel_a_cost_plus_task_that_sent_part_of_its_result() -> (
+async def test_commit_lets_the_requester_cancel_a_metered_task_that_sent_part_of_its_result() -> (
     None
 ):
     async def research(incoming: IncomingTask, agent: Agent) -> None:
@@ -551,7 +549,7 @@ async def test_commit_lets_the_requester_cancel_a_cost_plus_task_that_sent_part_
         await incoming.deliver("First half")
         await forever()
 
-    task = await book_once(research, COST_PLUS)
+    task = await book_once(research, METERED)
     events: list[TaskEvent] = []
     draining = asyncio.create_task(drain(task.events(), events))
     await wait_until(lambda: len(events) == 1)
@@ -589,9 +587,7 @@ async def test_commit_reports_the_whole_cost_with_the_commit_which_completion_re
     assert outcome.cost_cents == 500
 
 
-async def test_commit_refuses_a_cost_plus_commit_when_the_task_has_no_cost_yet() -> (
-    None
-):
+async def test_commit_refuses_a_metered_commit_when_the_task_has_no_cost_yet() -> None:
     refusals: list[Exception] = []
 
     async def book(task: IncomingTask, agent: Agent) -> str:
@@ -607,7 +603,7 @@ async def test_commit_refuses_a_cost_plus_commit_when_the_task_has_no_cost_yet()
     outcome = await work(book, PURCHASE)
 
     assert [str(refusal) for refusal in refusals] == [
-        'The "research" skill is priced cost-plus, so commit() must pass the cost_cents being committed to'
+        'The "research" skill is metered, so commit() must pass the cost_cents being committed to'
     ]
 
     assert isinstance(outcome, CompleteEnvelope)
@@ -619,7 +615,7 @@ async def test_commit_keeps_the_running_cost_unchanged_when_the_relay_refuses_it
 ):
     relay = ScriptedRelay()
     reversible = Skill(
-        name="research", description="Researches a topic", price=COST_PLUS.price
+        name="research", description="Researches a topic", price=METERED.price
     )
 
     refusals: list[Exception] = []
@@ -669,7 +665,7 @@ async def test_commit_codes_the_failure_with_why_the_requester_couldnt_fund_it()
     )
 
 
-async def test_commit_leaves_the_cost_off_the_commit_of_a_task_that_isnt_cost_plus() -> (
+async def test_commit_leaves_the_cost_off_the_commit_of_a_task_that_isnt_metered() -> (
     None
 ):
     relay = ManualRelay()

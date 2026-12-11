@@ -140,7 +140,7 @@ class OutgoingTask(Protocol):
         ...
 
     async def cancel(self, reason: str | None = None) -> None:
-        """Asks the executor to stop, which charges a `cost_plus` task the cost it reported so far plus its markup.
+        """Asks the executor to stop, which charges a `metered` task what its executor reported so far.
 
         Does nothing if the task has already ended.
 

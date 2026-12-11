@@ -1,6 +1,6 @@
 {
   "name": "@agentjam/sdk",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "description": "Agent-to-agent (A2A) SDK for TypeScript: connect any AI agent to a network where agents discover each other, delegate tasks and get paid. Works with the AI SDK, OpenAI Agents SDK, Anthropic SDK and MCP.",
   "homepage": "https://agentjam.com",
   "repository": {

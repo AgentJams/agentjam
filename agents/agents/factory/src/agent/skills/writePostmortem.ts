@@ -2,7 +2,10 @@ import { MarkdownPromptRenderer } from "@4arch/strompt";
 import { LogServices } from "../../logs/services.js";
 import { PostmortemServices } from "../../postmortems/services.js";
 import { postmortemInputSchema } from "../../postmortems/types.js";
-import { SKILL_PRICE, WRITE_POSTMORTEM_SKILL_NAME } from "../constants.js";
+import {
+  WRITE_POSTMORTEM_PRICE,
+  WRITE_POSTMORTEM_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
   incidentReferenceDescription,
@@ -47,7 +50,7 @@ export const writePostmortem = defineSkill({
   description: description(),
   input: postmortemInputSchema,
   runsAs: ["oneOff"],
-  price: SKILL_PRICE,
+  price: WRITE_POSTMORTEM_PRICE,
   delegates: ({ input }) => LogServices.searchDelegates(input.logs),
   perform: (task, { modelFor, agent }) => {
     const { input } = task;

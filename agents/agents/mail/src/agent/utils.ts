@@ -1,11 +1,15 @@
 import {
+  constructMeteredPrice,
+  constructModelRates,
+  type TypicalCents,
+} from "@agentjam/lib-costs";
+import {
   ModelServices,
   SUPPORTED_MODELS,
   type SupportedModel,
 } from "@agentjam/lib-models";
-import type { Price } from "@agentjam/sdk";
 import { z } from "zod";
-import { MARKUP_BPS } from "./constants.js";
+import { DEFAULT_MAIL_MODEL, MAIL_PRICE_NOTE } from "./constants.js";
 
 export const timetableScheduling = () =>
   "Propose it as a task to run it now, or as a schedule with a cron to run it on a timetable, such as " +
@@ -15,12 +19,17 @@ export const accountChoice = () =>
   "When the user names a mailbox or a provider, set account to its address, or to `gmail` or `outlook`. " +
   "When they mean several mailboxes, such as all their email, propose one task or schedule per mailbox, each naming its account.";
 
-export const costPlusPrice = (minAuthorizedCents: number): Price => ({
-  model: "cost_plus",
-  currency: "usd",
-  markupBps: MARKUP_BPS,
-  minAuthorizedCents,
-});
+export const constructMailPrice = (
+  holdCents: number,
+  typicalCents: TypicalCents,
+  model: SupportedModel = DEFAULT_MAIL_MODEL,
+) =>
+  constructMeteredPrice({
+    holdCents,
+    rates: constructModelRates(model),
+    typicalCents,
+    note: MAIL_PRICE_NOTE,
+  });
 
 export const readModelSetting = (
   name: string,

@@ -135,3 +135,7 @@ export const MODEL_COSTS = new Map<string, ModelCostMetadata>([
 export const E2B_VCPU_SECOND_COST_CENTS = 0.0014;
 
 export const E2B_GIB_SECOND_COST_CENTS = 0.00045;
+
+export const TOKEN_RATE_UNIT = "1M tokens";
+
+export const RATE_CENTS_SCALE = 1_000_000;

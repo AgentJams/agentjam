@@ -1189,7 +1189,7 @@ export class CodingSandbox {
       this.listEditedPaths(),
     );
 
-    const piRun = new PiRun(callbacks, feed);
+    const piRun = new PiRun(command.model, callbacks, feed);
     let stderr = "";
 
     await this.keepAlive(SANDBOX_TIMEOUT_MS);

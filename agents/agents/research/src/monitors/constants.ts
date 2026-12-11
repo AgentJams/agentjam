@@ -24,8 +24,8 @@ export const EXTRACT_TIMEOUT_MS = 2 * 60_000;
 export const MIN_MONITOR_INTERVAL_MINUTES = 5;
 
 // WARNING: on gpt-6-luna a run must cost less than the 50 cents the skill holds up front
-// (`MONITOR_MIN_AUTHORIZED_CENTS`), so a requester who authorized no more is never asked for more. The
-// model may spend 30, and the sandbox costs under half a cent a minute, which with the skill's markup
+// (`MONITOR_HOLD_CENTS`), so a requester who authorized no more is never asked for more. The
+// model may spend 30, and the sandbox costs under half a cent a minute, which
 // stays under the hold. On a dearer model the 30 scales with its prices, and the relay grows the hold.
 export const MONITOR_BUDGET: Budget = {
   targetMs: 3 * 60_000,

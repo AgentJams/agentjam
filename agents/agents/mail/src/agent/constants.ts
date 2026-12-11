@@ -2,11 +2,12 @@ import type { SupportedModel } from "@agentjam/lib-models";
 
 export const AGENT_NAME = "mail";
 
-export const MARKUP_BPS = 500;
+export const MAIL_SKILL_HOLD_CENTS = 50;
 
-export const MAIL_SKILL_MIN_AUTHORIZED_CENTS = 50;
+export const CATEGORIZE_HOLD_CENTS = 1;
 
-export const CATEGORIZE_MIN_AUTHORIZED_CENTS = 1;
+export const MAIL_PRICE_NOTE =
+  "Raw model cost, with no markup. The rates are those of the model this agent runs by default.";
 
 export const DEFAULT_MAIL_MODEL: SupportedModel = "gpt-6.1-sol";
 

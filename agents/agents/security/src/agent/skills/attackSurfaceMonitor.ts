@@ -3,7 +3,11 @@ import { accept, reject } from "@agentjam/sdk";
 import { z } from "zod";
 import { MonitorServices } from "../../monitors/services.js";
 import { readTestScope } from "../../scope/utils.js";
-import { BLACK_BOX_SKILL_NAME, MONITOR_SKILL_NAME } from "../constants.js";
+import {
+  BLACK_BOX_SKILL_NAME,
+  MONITOR_PRICE,
+  MONITOR_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 
 const monitorInputSchema = z.object({
@@ -60,11 +64,7 @@ export const attackSurfaceMonitor = defineSkill({
   description: description(),
   input: monitorInputSchema,
   runsAs: ["cron"],
-  price: {
-    model: "cost_plus",
-    currency: "usd",
-    markupBps: 500,
-  },
+  price: MONITOR_PRICE,
   consider: ({ input }) => {
     const { refusal } = readTestScope(input.url);
 

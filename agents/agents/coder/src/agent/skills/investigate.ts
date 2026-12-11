@@ -6,9 +6,9 @@ import { investigationFileSchema } from "../../pi/types.js";
 import { RunServices } from "../../runs/services.js";
 import type { Study } from "../../runs/types.js";
 import {
+  INVESTIGATE_PRICE,
   INVESTIGATE_SKILL_NAME,
   INVESTIGATION_ARTIFACT_KEY,
-  SKILL_PRICE,
 } from "../constants.js";
 import { studyInputSchema } from "../types.js";
 import {
@@ -57,7 +57,7 @@ const description = () => {
 export const investigate = defineSkill({
   name: INVESTIGATE_SKILL_NAME,
   description: description(),
-  price: SKILL_PRICE,
+  price: INVESTIGATE_PRICE,
   connections: [githubOAuth],
   input: investigateInputSchema,
   output: investigationFileSchema,

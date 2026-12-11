@@ -1,7 +1,10 @@
 import { sentryOAuth } from "../../connections/constants.js";
 import { DeployWatchServices } from "../../deploys/services.js";
 import { sentryDeployWatchInputSchema } from "../../deploys/types.js";
-import { SKILL_PRICE, WATCH_SENTRY_DEPLOYS_SKILL_NAME } from "../constants.js";
+import {
+  DEPLOY_WATCH_PRICE,
+  WATCH_SENTRY_DEPLOYS_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 import { pickErrorFixDelegates, watchDeploysDescription } from "../utils.js";
 
@@ -18,7 +21,7 @@ export const watchSentryDeploys = defineSkill({
   description: description(),
   input: sentryDeployWatchInputSchema,
   connections: [sentryOAuth],
-  price: SKILL_PRICE,
+  price: DEPLOY_WATCH_PRICE,
   delegates: (proposal) => pickErrorFixDelegates(proposal),
   perform: (task, { modelFor, agent }) => {
     const { input } = task;

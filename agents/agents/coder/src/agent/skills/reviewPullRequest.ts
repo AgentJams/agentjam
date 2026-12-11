@@ -30,8 +30,8 @@ import type { TaskBrief } from "../../task/types.js";
 import {
   ACCEPTANCE_ARTIFACT_KEY,
   REVIEW_ARTIFACT_KEY,
+  REVIEW_PULL_REQUEST_PRICE,
   REVIEW_PULL_REQUEST_SKILL_NAME,
-  SKILL_PRICE,
 } from "../constants.js";
 import {
   thinkingLevelField,
@@ -138,7 +138,7 @@ const description = () => {
 export const reviewPullRequest = defineSkill({
   name: REVIEW_PULL_REQUEST_SKILL_NAME,
   description: description(),
-  price: SKILL_PRICE,
+  price: REVIEW_PULL_REQUEST_PRICE,
   connections: [githubOAuth],
   input: reviewPullRequestInputSchema,
   runsAs: ["oneOff", "trigger"],

@@ -9,7 +9,7 @@ import { atlassianOAuth } from "../../connections/constants.js";
 import { ISSUE_ASSIGNED_TRIGGER_NAME } from "../../github/constants.js";
 import { JiraServices } from "../../jira/services.js";
 import {
-  SKILL_PRICE,
+  INCIDENT_PRICE,
   WORK_ASSIGNED_JIRA_ISSUES_SKILL_NAME,
 } from "../constants.js";
 import { defineSkill } from "../types.js";
@@ -65,7 +65,7 @@ export const workAssignedJiraIssues = defineSkill({
   triggers: {
     [ISSUE_ASSIGNED_TRIGGER_NAME]: JiraServices.assignedIssueTrigger(),
   },
-  price: SKILL_PRICE,
+  price: INCIDENT_PRICE,
   delegates: PULL_REQUEST_DELEGATES,
   perform: (task, { modelFor, agent }) => {
     const { input } = task;

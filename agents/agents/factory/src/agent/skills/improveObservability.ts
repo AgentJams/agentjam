@@ -7,7 +7,10 @@ import {
 import { LogServices } from "../../logs/services.js";
 import { ObservabilityServices } from "../../observability/services.js";
 import { observabilityInputSchema } from "../../observability/types.js";
-import { IMPROVE_OBSERVABILITY_SKILL_NAME, SKILL_PRICE } from "../constants.js";
+import {
+  IMPROVE_OBSERVABILITY_PRICE,
+  IMPROVE_OBSERVABILITY_SKILL_NAME,
+} from "../constants.js";
 import { defineSkill } from "../types.js";
 import {
   followThroughDescription,
@@ -51,7 +54,7 @@ export const improveObservability = defineSkill({
   description: description(),
   input: observabilityInputSchema,
   runsAs: ["oneOff"],
-  price: SKILL_PRICE,
+  price: IMPROVE_OBSERVABILITY_PRICE,
   delegates: ({ input }) => [
     EXPLORE_REPOSITORY_DELEGATE,
     ...PULL_REQUEST_DELEGATES,

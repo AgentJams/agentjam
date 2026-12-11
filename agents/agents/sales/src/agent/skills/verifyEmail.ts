@@ -4,9 +4,8 @@ import { z } from "zod";
 import { ENRICHMENT_CONCURRENCY } from "../../enrichment/constants.js";
 import { VerificationServices } from "../../verification/services.js";
 import {
-  MARKUP_BPS,
   MAX_BATCH_EMAILS,
-  VERIFY_EMAIL_MIN_AUTHORIZED_CENTS,
+  VERIFY_EMAIL_PRICE,
   VERIFY_EMAIL_SKILL,
 } from "../constants.js";
 import { defineSkill } from "../types.js";
@@ -25,12 +24,7 @@ export const verifyEmail = defineSkill({
       '{"results":[{"email","status":"valid|catch_all|unknown|risky|invalid"}]}',
   }),
   input: verifyEmailInputSchema,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: VERIFY_EMAIL_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: VERIFY_EMAIL_PRICE,
   consider: () =>
     VerificationServices.isConfigured()
       ? accept()

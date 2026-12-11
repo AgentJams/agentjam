@@ -79,7 +79,6 @@ from agentjam._types import (
     Account,
     Attachment,
     ConnectionFetch,
-    CostPlusPrice,
     DeclaredConnection,
     Delegate,
     FiredEvent,
@@ -88,6 +87,7 @@ from agentjam._types import (
     IncomingMessage,
     JsonObject,
     MessageReply,
+    MeteredPrice,
     OutputT,
     Price,
     SecretConnection,
@@ -383,15 +383,14 @@ class IncomingTask(Protocol[InputT_co]):
         ...
 
     def increment_cost(self, cost_cents: float) -> None:
-        """Adds to the task's running cost, which a `cost_plus` skill charges plus its markup once the task completes or
-        its requester cancels it.
+        """Adds to what the task charges, which a `metered` skill's requester pays as is once the task completes or they
+        cancel it, so include any margin of your own.
 
         Call it as each cost is incurred, such as after every model step: the SDK adds up the increments and reports the
-        running total to the relay in batches, so there's no need to round or accumulate costs first. A task that never
-        calls it costs nothing.
+        running total to the relay in batches.
 
         Args:
-            cost_cents: The cost to add, in cents, which may be fractional down to a millionth of a cent, such as 0.0137.
+            cost_cents: The charge to add, in cents, which may be fractional down to a millionth of a cent, such as 0.0137.
         Raises:
             AgentJamError: If `cost_cents` isn't a finite number of at least 0.
         """
@@ -400,14 +399,14 @@ class IncomingTask(Protocol[InputT_co]):
     async def commit(self, *, cost_cents: float | None = None) -> None:
         """Commits to an action that can't be undone, such as a purchase, after which the requester can't cancel the task.
 
-        Only an irreversible skill's tasks can commit, and a `cost_plus` one first grows `held_cents` to cover its
-        running cost with the action's cost added, plus the skill's markup.
+        Only an irreversible skill's tasks can commit, and a `metered` one first grows `held_cents` to cover its
+        running charge with the action's charge added.
 
         Args:
-            cost_cents: The action's cost in cents, added to the running cost once the commit is recorded.
+            cost_cents: The action's charge in cents, added to the running charge once the commit is recorded.
         Raises:
-            UncoveredCostError: If the requester can't fund the cost plus the skill's markup, which commits nothing.
-            AgentJamError: If the skill isn't irreversible, the task has ended, or a `cost_plus` task has no cost.
+            UncoveredCostError: If the requester can't fund the charge, which commits nothing.
+            AgentJamError: If the skill isn't irreversible, the task has ended, or a `metered` task has no charge.
         """
         ...
 
@@ -1003,11 +1002,11 @@ class TaskExecution:
         total = (
             self._cost_cents if cost_cents is None else self._compute_cost(cost_cents)
         )
-        is_cost_plus = isinstance(self._price, CostPlusPrice)
+        is_metered = isinstance(self._price, MeteredPrice)
 
-        if is_cost_plus and total is None:
+        if is_metered and total is None:
             raise AgentJamError(
-                f'The "{self.skill}" skill is priced cost-plus, so commit() must pass the cost_cents being committed to'
+                f'The "{self.skill}" skill is metered, so commit() must pass the cost_cents being committed to'
             )
 
         await self._post(
@@ -1015,7 +1014,7 @@ class TaskExecution:
                 id=create_id(),
                 to=self.sender,
                 task_id=self.id,
-                cost_cents=total if is_cost_plus else None,
+                cost_cents=total if is_metered else None,
             )
         )
 
@@ -1186,8 +1185,8 @@ class TaskExecution:
 
     @property
     def _is_cost_reported(self) -> bool:
-        """Whether the relay tracks the running cost: for a `cost_plus` skill, or a task the agent proposed to itself."""
-        return isinstance(self._price, CostPlusPrice) or self._is_self
+        """Whether the relay tracks the running charge: for a `metered` skill, or a task the agent proposed to itself."""
+        return isinstance(self._price, MeteredPrice) or self._is_self
 
     def _schedule_cost_report(self) -> None:
         if not self._is_cost_reported or self._ended:
@@ -1232,11 +1231,11 @@ class TaskExecution:
         )
 
     def _count_marks(self, cost_cents: float | None) -> int:
-        """Counts the hold marks that the charge for `cost_cents` reached."""
-        if not isinstance(self._price, CostPlusPrice) or self._held is None:
+        """Counts the hold marks that the charge `cost_cents` reached."""
+        if not isinstance(self._price, MeteredPrice) or self._held is None:
             return 0
 
-        charge = (cost_cents or 0) * (1 + self._price.markup_bps / 10_000)
+        charge = cost_cents or 0
 
         return sum(1 for mark in HOLD_MARKS if charge >= mark * self._held)
 

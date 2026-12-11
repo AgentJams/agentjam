@@ -141,7 +141,7 @@ class Services {
       return existing;
     }
 
-    // WARNING: a cost-plus task commits to its running cost, which sending adds nothing to, and the relay
+    // WARNING: a metered task commits to its running cost, which sending adds nothing to, and the relay
     // refuses the commit when the requester can't fund what the task has cost so far.
     const commit = task.commit({ costCents: 0 });
 

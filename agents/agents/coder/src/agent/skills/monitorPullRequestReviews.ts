@@ -52,10 +52,10 @@ import { TaskServices } from "../../task/services.js";
 import {
   IMPLEMENT_CHANGE_SKILL_NAME,
   MAINTAIN_REPOSITORY_SKILL_NAME,
+  MONITOR_REVIEWS_PRICE,
   MONITOR_REVIEWS_SKILL_NAME,
   PULL_REQUEST_INFO_ARTIFACT_KEY,
   REVIEW_ROUNDS_ARTIFACT_KEY,
-  SKILL_PRICE,
 } from "../constants.js";
 import {
   thinkingLevelField,
@@ -158,7 +158,7 @@ const description = () => {
 export const monitorPullRequestReviews = defineSkill({
   name: MONITOR_REVIEWS_SKILL_NAME,
   description: description(),
-  price: SKILL_PRICE,
+  price: MONITOR_REVIEWS_PRICE,
   connections: [githubOAuth],
   input: monitorReviewsInputSchema,
   runsAs: ["trigger"],

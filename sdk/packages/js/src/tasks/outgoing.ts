@@ -81,7 +81,7 @@ export interface OutgoingTask {
    */
   getSubscription(): Promise<Subscription | undefined>;
   /**
-   * Asks the executor to stop, which charges a `cost_plus` task the cost it reported so far plus its markup.
+   * Asks the executor to stop, which charges a `metered` task what its executor reported so far.
    * Does nothing if the task has already ended.
    *
    * @param reason Why the task is being canceled, shown to the executor.

@@ -4,10 +4,10 @@ import { accountInputSchema } from "../../auth/types.js";
 import { emailConnection } from "../../connections/constants.js";
 import {
   AUTO_DRAFT_REPLIES_SKILL,
-  MAIL_SKILL_MIN_AUTHORIZED_CENTS,
+  MAIL_SKILL_HOLD_CENTS,
 } from "../constants.js";
 import { defineSkill } from "../types.js";
-import { accountChoice, costPlusPrice } from "../utils.js";
+import { accountChoice, constructMailPrice } from "../utils.js";
 
 const description = () => {
   const renderer = new MarkdownPromptRenderer();
@@ -33,7 +33,7 @@ export const autoDraftReplies = defineSkill({
   description: description(),
   input: accountInputSchema.default({}),
   connections: [emailConnection],
-  price: costPlusPrice(MAIL_SKILL_MIN_AUTHORIZED_CENTS),
+  price: constructMailPrice(MAIL_SKILL_HOLD_CENTS, { low: 1, high: 20 }),
   perform: (task, { model }) =>
     AssistantServices.run(model, task, {
       description: description(),

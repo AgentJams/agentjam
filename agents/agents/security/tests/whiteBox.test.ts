@@ -252,7 +252,7 @@ describe("White-Box Review", () => {
   });
 
   it("delivers the text files the director put in its outputs after the review, without the secrets the scan found", async () => {
-    const secret = "sk_live_0123456789";
+    const secret = ["sk_live", "0123456789"].join("_");
     const sandbox = stubReview({ secrets: [secret] });
     const { task, delivered } = fakeTask("Review my shop's code");
 

@@ -105,6 +105,7 @@ import type {
   SupportedModel,
 } from "./types.js";
 import {
+  computePiCostCents,
   escapeAngleBrackets,
   JsonlSplitter,
   messageText,
@@ -123,6 +124,7 @@ export class PiRun {
   private retryFailure: string | undefined;
 
   public constructor(
+    private readonly model: SupportedModel,
     private readonly callbacks: PiRunCallbacks,
     private readonly feed: ProgressFeed,
   ) {}
@@ -197,7 +199,9 @@ export class PiRun {
   }
 
   private bill(usage: PiUsage | undefined) {
-    const costCents = (usage?.cost.total ?? 0) * 100;
+    if (usage === undefined) return;
+
+    const costCents = computePiCostCents(this.model, usage);
 
     if (costCents > 0) {
       this.callbacks.onCostCents(costCents);

@@ -6,6 +6,7 @@ import type {
   AttachmentMatch,
   AttachmentRequirement,
   AttachmentRequirements,
+  PriceRate,
   RunMode,
   SkillCard,
 } from "./types.js";
@@ -38,6 +39,14 @@ const maxRequirements = 10;
 const maxMatches = 20;
 
 const maxDescription = 500;
+
+const maxRates = 12;
+
+const maxRateItem = 60;
+
+const maxRateUnit = 40;
+
+const maxPriceNote = 500;
 
 const previousChoice = "a matching file the followed-up task delivered";
 
@@ -266,6 +275,50 @@ const findRequirementsProblem = ({ name, attachments }: SkillCard) => {
     .find((problem) => problem !== undefined);
 };
 
+const isCents = (value: number) => Number.isFinite(value) && value >= 0;
+
+const findRateProblem = (name: string, { item, unit, cents }: PriceRate) => {
+  if (item.length === 0 || item.length > maxRateItem) {
+    return `The "${name}" skill's rates must name their item in 1 to ${maxRateItem} characters`;
+  }
+
+  if (unit.length === 0 || unit.length > maxRateUnit) {
+    return `The "${name}" skill's "${item}" rate must name its unit in 1 to ${maxRateUnit} characters`;
+  }
+
+  return isCents(cents)
+    ? undefined
+    : `The "${name}" skill's "${item}" rate must charge a finite number of cents of at least 0`;
+};
+
+const isTypicalRange = ({ low, high }: { low: number; high: number }) =>
+  isCents(low) && Number.isFinite(high) && low <= high;
+
+const findPriceProblem = ({ name, price }: SkillCard) => {
+  if (price?.model !== "metered") return undefined;
+
+  const { holdCents, rates = [], typicalCents, note } = price;
+  if (holdCents !== undefined && !(isCents(holdCents) && holdCents > 0)) {
+    return `The "${name}" skill's holdCents must be a finite number of cents above 0`;
+  }
+
+  if (typicalCents !== undefined && !isTypicalRange(typicalCents)) {
+    return `The "${name}" skill's typicalCents must have a low of at least 0 and no higher than its high`;
+  }
+
+  if (note !== undefined && note.length > maxPriceNote) {
+    return `The "${name}" skill's price note must be at most ${maxPriceNote} characters`;
+  }
+
+  if (rates.length > maxRates) {
+    return `The "${name}" skill must list at most ${maxRates} rates`;
+  }
+
+  return rates
+    .map((rate) => findRateProblem(name, rate))
+    .find((problem) => problem !== undefined);
+};
+
 /**
  * Checks the skills an agent publishes follow the network's rules.
  *
@@ -273,7 +326,10 @@ const findRequirementsProblem = ({ name, attachments }: SkillCard) => {
  */
 export const assertSkillCards = (skills: SkillCard[]) => {
   for (const card of skills) {
-    const problem = findRunModesProblem(card) ?? findRequirementsProblem(card);
+    const problem =
+      findRunModesProblem(card) ??
+      findRequirementsProblem(card) ??
+      findPriceProblem(card);
     if (problem) throw new AgentJamError(problem);
   }
 

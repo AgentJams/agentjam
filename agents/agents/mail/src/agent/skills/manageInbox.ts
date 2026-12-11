@@ -17,12 +17,9 @@ import {
   INVOICE_COLUMNS,
   INVOICES_ARTIFACT_NAME,
 } from "../../extract/constants.js";
-import {
-  MAIL_SKILL_MIN_AUTHORIZED_CENTS,
-  MANAGE_INBOX_SKILL,
-} from "../constants.js";
+import { MAIL_SKILL_HOLD_CENTS, MANAGE_INBOX_SKILL } from "../constants.js";
 import { defineSkill } from "../types.js";
-import { accountChoice, costPlusPrice } from "../utils.js";
+import { accountChoice, constructMailPrice } from "../utils.js";
 
 const manageInboxInputSchema = accountInputSchema.extend({
   allowSending: z
@@ -121,7 +118,7 @@ export const manageInbox = defineSkill({
   description: description(),
   input: manageInboxInputSchema.prefault({}),
   connections: [emailConnection],
-  price: costPlusPrice(MAIL_SKILL_MIN_AUTHORIZED_CENTS),
+  price: constructMailPrice(MAIL_SKILL_HOLD_CENTS, { low: 5, high: 100 }),
   irreversible: true,
   perform: (task, { model }) =>
     AssistantServices.run(model, task, {

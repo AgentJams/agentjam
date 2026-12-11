@@ -7,7 +7,7 @@ import {
 } from "../../coder/constants.js";
 import { FeatureServices } from "../../features/services.js";
 import { buildFeatureInputSchema } from "../../features/types.js";
-import { BUILD_FEATURE_SKILL_NAME, SKILL_PRICE } from "../constants.js";
+import { BUILD_FEATURE_PRICE, BUILD_FEATURE_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 import { followThroughDescription } from "../utils.js";
 
@@ -44,7 +44,7 @@ export const buildFeature = defineSkill({
   description: description(),
   input: buildFeatureInputSchema,
   runsAs: ["oneOff"],
-  price: SKILL_PRICE,
+  price: BUILD_FEATURE_PRICE,
   resumable: true,
   delegates: [
     PLAN_CHANGE_DELEGATE,

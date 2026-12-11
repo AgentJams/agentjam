@@ -1,7 +1,7 @@
 import { githubOAuth } from "../../connections/constants.js";
 import { DeployWatchServices } from "../../deploys/services.js";
 import { githubDeployWatchInputSchema } from "../../deploys/types.js";
-import { SKILL_PRICE, WATCH_DEPLOYS_SKILL_NAME } from "../constants.js";
+import { DEPLOY_WATCH_PRICE, WATCH_DEPLOYS_SKILL_NAME } from "../constants.js";
 import { defineSkill } from "../types.js";
 import { pickErrorFixDelegates, watchDeploysDescription } from "../utils.js";
 
@@ -19,7 +19,7 @@ export const watchDeploys = defineSkill({
   description: description(),
   input: githubDeployWatchInputSchema,
   connections: [githubOAuth],
-  price: SKILL_PRICE,
+  price: DEPLOY_WATCH_PRICE,
   delegates: (proposal) => pickErrorFixDelegates(proposal),
   perform: (task, { modelFor, agent }) => {
     const { input } = task;

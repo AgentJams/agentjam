@@ -16,11 +16,11 @@ import {
   ACCEPTANCE_ARTIFACT_KEY,
   BRANCH_PREFIX,
   IMPLEMENT_CHANGE_SKILL_NAME,
+  MAINTAIN_REPOSITORY_PRICE,
   MAINTAIN_REPOSITORY_SKILL_NAME,
   MIN_MAINTENANCE_INTERVAL_HOURS,
   MONITOR_REVIEWS_SKILL_NAME,
   PULL_REQUEST_INFO_ARTIFACT_KEY,
-  SKILL_PRICE,
 } from "../constants.js";
 import {
   changeInputFields,
@@ -102,7 +102,7 @@ const description = () => {
 export const maintainRepository = defineSkill({
   name: MAINTAIN_REPOSITORY_SKILL_NAME,
   description: description(),
-  price: SKILL_PRICE,
+  price: MAINTAIN_REPOSITORY_PRICE,
   connections: [githubOAuth],
   input: maintainRepositoryInputSchema,
   resumable: true,

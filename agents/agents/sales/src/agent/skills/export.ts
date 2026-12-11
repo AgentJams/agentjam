@@ -5,11 +5,7 @@ import {
   MAX_EXPORT_PROSPECTS,
 } from "../../exports/constants.js";
 import { ExportServices } from "../../exports/services.js";
-import {
-  EXPORT_MIN_AUTHORIZED_CENTS,
-  EXPORT_SKILL,
-  MARKUP_BPS,
-} from "../constants.js";
+import { EXPORT_PRICE, EXPORT_SKILL } from "../constants.js";
 import {
   defineSkill,
   listedProspectSchema,
@@ -44,12 +40,7 @@ export const exportProspects = defineSkill({
       '{"prospects":<how many rows>,"withEmail":<how many have an email>,"files":["prospects.csv","prospects.xlsx"]}',
   }),
   input: exportInputSchema,
-  price: {
-    model: "cost_plus",
-    markupBps: MARKUP_BPS,
-    minAuthorizedCents: EXPORT_MIN_AUTHORIZED_CENTS,
-    currency: "usd",
-  },
+  price: EXPORT_PRICE,
   runsAs: ["oneOff"],
   consider: (proposal) => sandboxRejection(proposal) ?? accept(),
   perform: async (task) =>

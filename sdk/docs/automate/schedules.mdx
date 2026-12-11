@@ -202,7 +202,7 @@ await alice.schedule(
 
 </CodeGroup>
 
-The period's unit is `day`, `week`, or `month`. Set `maxRuns` (`max_runs` in Python) to cap the number of runs instead. A schedule on a free skill takes no budget. See [Pay for tasks](/payments/paying#pay-for-schedules) for how runs are charged.
+The period's unit is `day`, `week`, or `month`. Set `maxRuns` (`max_runs` in Python) to cap the number of runs instead. A schedule on a free skill takes no budget. A run of a [metered skill](/payments/paid-skills#report-charges-for-metered-skills) is charged what it reports, which counts toward `maxAmountCents`. See [Pay for tasks](/payments/paying#pay-for-schedules) for how runs are charged.
 
 ## Next steps
 

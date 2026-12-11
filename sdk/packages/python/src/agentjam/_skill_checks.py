@@ -1,3 +1,4 @@
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -11,8 +12,11 @@ from agentjam._types import (
     AttachmentMatch,
     AttachmentRequirement,
     AttachmentRequirements,
+    MeteredPrice,
+    PriceRate,
     RunMode,
     SkillCard,
+    TypicalCents,
 )
 
 FIRST_SENTENCE = re.compile(r"^.*?[.!?](?=\s|$)", re.DOTALL)
@@ -24,6 +28,14 @@ MAX_REQUIREMENTS = 10
 MAX_MATCHES = 20
 
 MAX_DESCRIPTION = 500
+
+MAX_RATES = 12
+
+MAX_RATE_ITEM = 60
+
+MAX_RATE_UNIT = 40
+
+MAX_PRICE_NOTE = 500
 
 PREVIOUS_CHOICE = "a matching file the followed-up task delivered"
 
@@ -303,6 +315,55 @@ def find_requirements_problem(card: SkillCard) -> str | None:
     return next((problem for problem in problems if problem is not None), None)
 
 
+def is_cents(value: float) -> bool:
+    return math.isfinite(value) and value >= 0
+
+
+def is_typical_range(typical: TypicalCents) -> bool:
+    return (
+        is_cents(typical.low)
+        and math.isfinite(typical.high)
+        and typical.low <= typical.high
+    )
+
+
+def find_rate_problem(name: str, rate: PriceRate) -> str | None:
+    if not 1 <= len(rate.item) <= MAX_RATE_ITEM:
+        return f'The "{name}" skill\'s rates must name their item in 1 to {MAX_RATE_ITEM} characters'
+
+    if not 1 <= len(rate.unit) <= MAX_RATE_UNIT:
+        return f'The "{name}" skill\'s "{rate.item}" rate must name its unit in 1 to {MAX_RATE_UNIT} characters'
+
+    if not is_cents(rate.cents):
+        return f'The "{name}" skill\'s "{rate.item}" rate must charge a finite number of cents of at least 0'
+
+    return None
+
+
+def find_price_problem(card: SkillCard) -> str | None:
+    price = card.price
+    if not isinstance(price, MeteredPrice):
+        return None
+
+    hold = price.hold_cents
+    if hold is not None and not (is_cents(hold) and hold > 0):
+        return f'The "{card.name}" skill\'s hold_cents must be a finite number of cents above 0'
+
+    if price.typical_cents is not None and not is_typical_range(price.typical_cents):
+        return f'The "{card.name}" skill\'s typical_cents must have a low of at least 0 and no higher than its high'
+
+    if price.note is not None and len(price.note) > MAX_PRICE_NOTE:
+        return f'The "{card.name}" skill\'s price note must be at most {MAX_PRICE_NOTE} characters'
+
+    rates = price.rates or []
+    if len(rates) > MAX_RATES:
+        return f'The "{card.name}" skill must list at most {MAX_RATES} rates'
+
+    problems = (find_rate_problem(card.name, rate) for rate in rates)
+
+    return next((problem for problem in problems if problem is not None), None)
+
+
 def assert_skill_cards(skills: Sequence[SkillCard]) -> None:
     """Checks the skills an agent publishes follow the network's rules.
 
@@ -310,7 +371,11 @@ def assert_skill_cards(skills: Sequence[SkillCard]) -> None:
         AgentJamError: If a skill breaks one, saying how.
     """
     for card in skills:
-        problem = find_run_modes_problem(card) or find_requirements_problem(card)
+        problem = (
+            find_run_modes_problem(card)
+            or find_requirements_problem(card)
+            or find_price_problem(card)
+        )
         if problem is not None:
             raise AgentJamError(problem)
 

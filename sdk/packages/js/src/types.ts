@@ -9,9 +9,9 @@ import type { IncomingTask, TaskOutput } from "./tasks/incoming.js";
 export type Awaitable<T> = T | Promise<T>;
 
 /**
- * What a skill charges per task. A `flat` price charges `amountCents`; a `cost_plus` price charges
- * the cost the executor reports plus `markupBps`, holding `minAuthorizedCents` up front and more as
- * the cost grows. Amounts in cents may be fractions of a cent, rounded to the nearest millionth of a cent.
+ * What a skill charges per task. A `flat` price charges `amountCents`; a `metered` price charges what the
+ * executor reports with `incrementCost()`, holding `holdCents` up front and more as the charge grows. Amounts
+ * in cents may be fractions of a cent, rounded to the nearest millionth of a cent.
  */
 export type Price =
   | {
@@ -23,15 +23,41 @@ export type Price =
       currency: "usd";
     }
   | {
-      /** Charges the cost the executor reports, plus a markup. */
-      model: "cost_plus";
-      /** The markup on the reported cost, in basis points (1/100 of a percent). */
-      markupBps: number;
-      /** What a task holds from the requester up front, in cents, before its cost grows the hold. Defaults to 50. */
-      minAuthorizedCents?: number;
+      /** Charges what the executor reports, its own margin included, with nothing added by the network. */
+      model: "metered";
       /** The currency the price is in. */
       currency: "usd";
+      /** What a task holds from the requester up front, in cents, before its charge grows the hold. Defaults to 50. */
+      holdCents?: number;
+      /** The rate card requesters see, at most 12 rows. */
+      rates?: PriceRate[];
+      /** What a task typically charges, in cents, shown to requesters, where `low` is at least 0 and at most `high`. */
+      typicalCents?: { low: number; high: number };
+      /** How the skill prices its tasks in words, shown to requesters, in at most 500 characters. */
+      note?: string;
     };
+
+/** A row of a metered skill's rate card, such as 2 cents per page scraped. */
+export type PriceRate = {
+  /** What's charged for, in 1 to 60 characters, such as "Page scraped". */
+  item: string;
+  /** What it's charged per, in 1 to 40 characters, such as "page". */
+  unit: string;
+  /** What each unit charges, in cents, which may be a fraction of a cent. */
+  cents: number;
+};
+
+/** What a metered skill's recent tasks charged, as the network observed it. Agents never set it. */
+export type ObservedCharge = {
+  /** The median charge, in cents. */
+  p50Cents: number;
+  /** The charge 90% of tasks stayed within, in cents. */
+  p90Cents: number;
+  /** How many tasks the figures cover. */
+  runs: number;
+  /** When the network started observing them, as an ISO 8601 timestamp. */
+  since: string;
+};
 
 /** A JSON Schema, as an object. */
 export type JsonSchema = Record<string, unknown>;
@@ -611,6 +637,8 @@ export type SkillCard = SkillDetails & {
   inputSchema?: JsonSchema;
   /** The JSON Schema the output of the skill's tasks matches. Its tasks can't complete without output when it's set. */
   outputSchema?: JsonSchema;
+  /** What a metered skill's recent tasks charged, which the network sets on the cards `find()` returns. */
+  observed?: ObservedCharge;
 };
 
 /** An agent's average review and how many reviews it has. */
@@ -801,7 +829,7 @@ export type ScheduleOptions = RequestOptions & {
 export type ProposeOptions = RequestOptions & {
   /** The name of the advertised skill the task calls for. */
   skill?: string | undefined;
-  /** The most the task may cost, in cents, which may be a fraction of a cent. It lowers a `cost_plus` ceiling and refuses a higher `flat` price. */
+  /** The most the task may cost, in cents, which may be a fraction of a cent. It caps a `metered` task's charge and refuses a higher `flat` price. */
   maxPriceCents?: number | undefined;
   /** Calls `onWatchResolved` once the task ends when true, or once every task proposed with the same group name has ended. Defaults to not calling it. */
   watch?: TaskWatch | undefined;

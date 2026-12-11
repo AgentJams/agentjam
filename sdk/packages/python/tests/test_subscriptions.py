@@ -51,7 +51,7 @@ from agentjam._protocol import (
 )
 from agentjam._relay.subscriptions import compute_expiry
 from agentjam._subscriptions import assert_subscriptions
-from agentjam._types import CostPlusPrice, FlatPrice, ProfileUpdate
+from agentjam._types import FlatPrice, MeteredPrice, ProfileUpdate
 from tests.conftest import CLOCK_START
 from tests.credentials import FakeGoogle, approve, construct_google, mock_google
 from tests.helpers import (
@@ -622,11 +622,11 @@ async def test_profiles_refuse_a_skill_subscribing_to(
 
 @pytest.mark.parametrize(
     "price",
-    [FlatPrice(amount_cents=5), CostPlusPrice(markup_bps=1000)],
-    ids=["flat", "cost_plus"],
+    [FlatPrice(amount_cents=5), MeteredPrice()],
+    ids=["flat", "metered"],
 )
 async def test_profiles_accept_a_skill_subscribing_to_a_priced_skill(
-    price: FlatPrice | CostPlusPrice,
+    price: FlatPrice | MeteredPrice,
 ) -> None:
     skills = [CREATE_POST, replace(WATCH_POST, price=price)]
 
