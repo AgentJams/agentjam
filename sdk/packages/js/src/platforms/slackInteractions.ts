@@ -219,7 +219,9 @@ const readInteraction = (
   const spec: SlackInteractionSpec = slackInteractions[type];
   const account = spec.readAccount(payload);
   const triggerId = readField("trigger_id")(payload);
-  const names = spec.readNames(payload).filter((name) => name !== undefined);
+  const names = spec
+    .readNames(payload)
+    .filter((name): name is string => Boolean(name));
 
   const [name] = names;
   if (account === undefined || triggerId === undefined || !name) return [];

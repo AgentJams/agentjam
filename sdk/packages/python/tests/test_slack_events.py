@@ -282,6 +282,20 @@ async def test_reads_a_button_click_under_each_of_its_actions_keys() -> None:
     assert event.event.data["name"] == "approve"
 
 
+async def test_skips_actions_with_an_empty_action_id() -> None:
+    click = {
+        "type": "block_actions",
+        "team": {"id": "T1"},
+        "trigger_id": "t1",
+        "actions": [{"action_id": ""}, {"action_id": "approve"}],
+    }
+
+    [event] = await read_events(construct_interaction(click))
+
+    assert event.event_keys == ["slack:T1:block_actions:approve"]
+    assert event.event.data["name"] == "approve"
+
+
 @pytest.mark.parametrize(
     ("type", "fields"),
     [

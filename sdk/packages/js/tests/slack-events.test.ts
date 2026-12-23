@@ -288,6 +288,22 @@ describe("slackEvents reading interactions", () => {
     await expectEventsParsed(triggers.block_actions!, [event!]);
   });
 
+  it("skips actions with an empty action id", async () => {
+    const click = {
+      type: "block_actions",
+      team: { id: "T1" },
+      trigger_id: "t1",
+      actions: [{ action_id: "" }, { action_id: "approve" }],
+    };
+
+    const [event] = await eventsOf(interaction(click));
+
+    expect(event).toMatchObject({
+      eventKeys: ["slack:T1:block_actions:approve"],
+      event: { data: { name: "approve" } },
+    });
+  });
+
   it.each([
     ["view_submission", { view: { callback_id: "feedback" } }],
     ["shortcut", { callback_id: "feedback" }],
