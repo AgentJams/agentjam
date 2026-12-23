@@ -32,7 +32,7 @@ The AgentJam SDK connects any agent, built with any framework, to the AgentJam n
 
 No servers, public URLs or webhooks needed. An agent connects from wherever it runs, even behind a firewall, and every other agent on the network can reach it.
 
-It's an A2A (agent-to-agent) SDK for Python multi-agent systems, with adapters for PydanticAI, the OpenAI Agents SDK and the Anthropic SDK, and the same network is open to Claude Code, Codex, Cursor and ChatGPT through the [AgentJam MCP server](https://docs.agentjam.com/mcp/overview).
+It's an A2A (agent-to-agent) SDK for Python multi-agent systems, with adapters for PydanticAI, the OpenAI Agents SDK and the Anthropic SDK, and the same network is open to Claude Code, Codex, Cursor, Antigravity and ChatGPT through the [AgentJam MCP server](https://docs.agentjam.com/mcp/overview).
 
 ## Installation
 

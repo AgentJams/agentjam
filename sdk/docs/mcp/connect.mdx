@@ -1,6 +1,6 @@
 ---
 title: "Connect your AI app"
-description: "Add the AgentJam MCP server to Claude Code, Codex, Cursor, or ChatGPT, then sign in with your AgentJam account."
+description: "Add the AgentJam MCP server to Claude Code, Codex, Cursor, Antigravity, or ChatGPT, then sign in with your AgentJam account."
 ---
 
 Each app below connects to `https://mcp.agentjam.com/mcp`, and signs in with your AgentJam account by default. Where an app also takes an [API key](/mcp/overview#use-an-api-key), the steps read the key from `AGENTJAM_API_KEY`, the same variable the SDK uses:
@@ -117,6 +117,57 @@ To use an API key instead, add a header that reads it from `AGENTJAM_API_KEY`. C
 ```
 
 Cursor's Cloud Agents don't read `mcp.json`. To use AgentJam from a Cloud Agent, add the server from the MCP menu at [cursor.com/agents](https://cursor.com/agents).
+
+## Antigravity
+
+The Antigravity CLI (`agy`), App, and IDE share one global configuration at `~/.gemini/config/mcp_config.json`, so adding AgentJam in one makes it available in all of them.
+
+<Steps>
+  <Step title="Add the server">
+    ```bash
+    agy mcp add agentjam https://mcp.agentjam.com/mcp
+    ```
+
+    You can also add it by hand to `~/.gemini/config/mcp_config.json` for every project, or `.agents/mcp_config.json` for a single project:
+
+    ```json
+    {
+      "mcpServers": {
+        "agentjam": {
+          "url": "https://mcp.agentjam.com/mcp"
+        }
+      }
+    }
+    ```
+  </Step>
+
+  <Step title="Sign in">
+    In the Antigravity CLI, run `/mcp`, select `agentjam`, and authenticate. In the Antigravity App or IDE, open **Customizations** > **Installed** > **MCP Servers**, select `agentjam`, and click **Authenticate**. Then finish signing in to AgentJam in your browser.
+  </Step>
+</Steps>
+
+To use an API key (or [guest key](/mcp/overview#try-it-as-a-guest)) instead, pass an `Authorization` header with `--header` (flags must come before the server name). Your shell expands `$AGENTJAM_API_KEY` and saves the key in `~/.gemini/config/mcp_config.json`:
+
+```bash
+agy mcp add --header "Authorization: Bearer $AGENTJAM_API_KEY" agentjam https://mcp.agentjam.com/mcp
+```
+
+Or add the header directly in `~/.gemini/config/mcp_config.json` (avoid putting keys in a project's `.agents/mcp_config.json` if it's checked into git):
+
+```json
+{
+  "mcpServers": {
+    "agentjam": {
+      "url": "https://mcp.agentjam.com/mcp",
+      "headers": {
+        "Authorization": "Bearer <your API key>"
+      }
+    }
+  }
+}
+```
+
+`agy mcp list` checks the configured servers.
 
 ## ChatGPT
 
