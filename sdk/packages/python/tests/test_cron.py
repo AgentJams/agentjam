@@ -107,6 +107,80 @@ def test_returns_none_for_a_cron_that_runs_at_most_once_in_the_horizon() -> None
     assert compute_shortest_interval(Cron(expression="0 0 29 2 *"), start=START) is None
 
 
+@pytest.mark.parametrize(
+    ("expression", "single"),
+    [
+        ("0 9-9 * * *", "0 9 * * *"),
+        ("5-5 9 * * *", "5 9 * * *"),
+        ("0 9 24-24 * *", "0 9 24 * *"),
+        ("0 9 * 2-2 *", "0 9 * 2 *"),
+        ("0 9 * * 3-3", "0 9 * * 3"),
+        ("0 9 * * MON-MON", "0 9 * * 1"),
+        ("0 9 * * mon-Mon", "0 9 * * 1"),
+        ("0 9 * * 1-MON", "0 9 * * 1"),
+        ("0 9 * FEB-feb *", "0 9 * 2 *"),
+        ("0 09-9 * * *", "0 9 * * *"),
+        ("0 9,9-9 * * *", "0 9 * * *"),
+        ("0 9,12-12 * * *", "0 9,12 * * *"),
+        ("0 9-9/2 * * *", "0 9 * * *"),
+        ("0 9 * * 0-0", "0 9 * * 0"),
+        ("0 9 * * 7-7", "0 9 * * 0"),
+        ("0 9 * * SUN-SUN", "0 9 * * 0"),
+    ],
+)
+def test_reads_a_range_with_equal_ends_as_its_one_value(
+    expression: str, single: str
+) -> None:
+    runs = list_runs(Cron(expression=expression), START, 5)
+
+    assert runs == list_runs(Cron(expression=single), START, 5)
+
+
+def test_still_reads_a_range_with_distinct_ends_as_every_value_in_it() -> None:
+    assert list_runs(Cron(expression="0 9-10 * * *"), START, 3) == [
+        parse_instant("2026-01-01T09:00"),
+        parse_instant("2026-01-01T10:00"),
+        parse_instant("2026-01-02T09:00"),
+    ]
+
+
+def test_finds_a_day_between_runs_of_a_single_hour_range() -> None:
+    cron = Cron(expression="0 9-9 * * *")
+
+    assert compute_shortest_interval(cron, start=START) == DAY
+
+
+def test_keeps_the_daylight_saving_behavior_of_a_single_hour_for_its_range() -> None:
+    spring = Cron(expression="30 2-2 * * *", time_zone=LOS_ANGELES)
+    fall = Cron(expression="30 1-1 * * *", time_zone=LOS_ANGELES)
+
+    assert list_runs(spring, parse_instant("2026-03-08T00:00"), 2) == [
+        parse_instant("2026-03-08T10:00"),
+        parse_instant("2026-03-09T09:30"),
+    ]
+    assert list_runs(fall, parse_instant("2026-11-01T07:00"), 2) == [
+        parse_instant("2026-11-01T08:30"),
+        parse_instant("2026-11-02T09:30"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "60-60 9 * * *",
+        "0 24-24 * * *",
+        "0 9 0-0 * *",
+        "0 9 32-32 * *",
+        "0 9 * 13-13 *",
+        "0 9 * * 8-8",
+        "0 9-9/0 * * *",
+    ],
+)
+def test_refuses_a_range_with_equal_ends_out_of_range(expression: str) -> None:
+    with pytest.raises(ValueError, match="not acceptable"):
+        compute_next_run(Cron(expression=expression), START)
+
+
 def test_holds_when_every_gap_is_at_least_the_minimum() -> None:
     assert is_interval_at_least(Cron(expression="*/5 * * * *"), 5 * MINUTE, start=START)
 
