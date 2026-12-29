@@ -1,4 +1,5 @@
 import math
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -29,9 +30,59 @@ NICKNAMES = {
     "@hourly": "0 * * * *",
 }
 
+MONTHS = [
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+]
+
+WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+FIELD_NAMES: tuple[dict[str, int], ...] = (
+    {},
+    {},
+    {},
+    {name: number for number, name in enumerate(MONTHS, start=1)},
+    {name: number for number, name in enumerate(WEEKDAYS)},
+)
+
+RANGE = re.compile(r"([0-9]+|[a-z]+)-([0-9]+|[a-z]+)(?:/0*[1-9][0-9]*)?", re.IGNORECASE)
+
 
 def is_wild(part: str) -> bool:
     return any(marker in part for marker in "*?/")
+
+
+def read_value(text: str, names: dict[str, int]) -> int | None:
+    return int(text) if text.isdigit() else names.get(text.lower())
+
+
+def collapse_single_range(item: str, names: dict[str, int]) -> str:
+    """Collapses a range with equal ends, such as 9-9, to its one value, which croniter would widen to the whole field."""
+    match = RANGE.fullmatch(item)
+    if match is None:
+        return item
+
+    start = read_value(match[1], names)
+    is_single = start is not None and start == read_value(match[2], names)
+
+    return match[1] if is_single else item
+
+
+def collapse_single_ranges(parts: list[str]) -> str:
+    return " ".join(
+        ",".join(collapse_single_range(item, names) for item in part.split(","))
+        for part, names in zip(parts, FIELD_NAMES, strict=True)
+    )
 
 
 def load_zone(time_zone: str) -> ZoneInfo:
@@ -172,14 +223,15 @@ def construct_timetable(cron: Cron) -> Timetable:
             f"'{expression}' has {len(parts)} parts."
         )
 
+    collapsed = collapse_single_ranges(parts)
     try:
-        croniter(expression)
+        croniter(collapsed)
     except CroniterError as error:
         raise ValueError(str(error)) from None
 
     minute, hour = parts[:2]
 
-    return Timetable(expression, zone, not is_wild(minute) and not is_wild(hour))
+    return Timetable(collapsed, zone, not is_wild(minute) and not is_wild(hour))
 
 
 def compute_next_run(cron: Cron, after: datetime) -> datetime | None:
